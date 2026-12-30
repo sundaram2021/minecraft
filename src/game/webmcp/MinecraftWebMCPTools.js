@@ -131,8 +131,9 @@ const NATURAL_BLOCK_ALIASES = {
 /**
  * Helper to resolve block ID from name (string) or number.
  */
+const blockIds = new Set(Object.values(BLOCKS));
 export function resolveBlockId(blockInput) {
-  if (typeof blockInput === 'number'&&Object.values(BLOCKS).includes(blockInput)) return blockInput;
+  if (typeof blockInput === 'number'&&blockIds.has(blockInput)) return blockInput;
   if (!blockInput || typeof blockInput !== 'string') throw Error('Invalid block');
 
   const normalized = blockInput.toLowerCase().trim().replace(/[\s-]/g, '_');
@@ -1030,6 +1031,9 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
 
       const undoBatch = [];
       const batchToSet = [];
+      // Large structures usually repeat a small palette. Resolve each name
+      // once per call, retaining validation before any edits are applied.
+      const palette = new Map();
 
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
       for (const b of blocks) {
@@ -1041,8 +1045,12 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
         minZ = Math.min(minZ, bz);
         maxZ = Math.max(maxZ, bz);
 
-        const blkId = resolveBlockId(b.block);
-        if(![bx,by,bz].every(Number.isSafeInteger)||by<1||by>=128)throw Error('Invalid placement.')
+        let blkId = palette.get(b.block);
+        if (blkId === undefined) {
+          blkId = resolveBlockId(b.block);
+          palette.set(b.block, blkId);
+        }
+        if(!Number.isSafeInteger(bx)||!Number.isSafeInteger(by)||!Number.isSafeInteger(bz)||by<1||by>=128)throw Error('Invalid placement.')
 
         batchToSet.push({ x: bx, y: by, z: bz, blockId: blkId });
       }
@@ -1470,21 +1478,14 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
 
       game.cancelBuild();
       const lastBatch = game.webMcpUndoStack.pop();
-      const restoreBatch = lastBatch.map((entry) => ({
-        x: entry.x,
-        y: entry.y,
-        z: entry.z,
-        blockId: entry.oldBlockId,
-      }));
-
-      game.chunkManager.setBlocksBatch(restoreBatch);
+      game.chunkManager.setBlocksBatch(lastBatch, true);
       sound.playBlockBreak('cloth');
       game.broadcastUI();
 
       return {
         success: true,
-        restoredBlocks: restoreBatch.length,
-        message: `Undid last action, restored ${restoreBatch.length} blocks.`,
+        restoredBlocks: lastBatch.length,
+        message: `Undid last action, restored ${lastBatch.length} blocks.`,
       };
     },
   });

@@ -11,6 +11,7 @@ async function stress(page) {
       return result;
     };
     const cm = game.chunkManager;
+    game.setting('auto', false);
     game.setting('distance', Number(new URLSearchParams(location.search).get('distance')) || 5);
     const settle = async () => {
       const deadline = performance.now() + 90000;
@@ -92,5 +93,8 @@ async function stress(page) {
   assert.equal(stats.visible, stats.expected);
   assert.ok(stats.chunks <= 120);
   assert.deepEqual(errors, []);
+  if (process.env.MIN_FPS) assert.ok(stats.fps >= Number(process.env.MIN_FPS), 'Missed frame-rate target');
+  if (process.env.MAX_P95_MS)
+    assert.ok(stats.p95ms <= Number(process.env.MAX_P95_MS), 'Missed frame-time target');
 }
 module.exports = stress;

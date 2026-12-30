@@ -1,39 +1,25 @@
 import * as THREE from 'three';
 import { itemAtlas } from './ItemAtlas.js';
+import { extrudePixels } from './Extrusion.js';
 
-// Extrude the same hand-drawn pixel patterns that the pack uses. Instances
-// share one cube and one draw call per item. No sprite billboards in the world.
 const patterns = new Map();
 export function itemMesh(id, size) {
   const canvas = itemAtlas.patterns.get(id);
   if (!canvas) return null;
+  const { width, height } = canvas;
   if (!patterns.has(id)) {
-    const { width: w, height: h } = canvas;
-    const bytes = canvas.getContext('2d').getImageData(0, 0, w, h).data;
-    const pixels = [];
-    for (let i = 0; i < bytes.length; i += 4) {
-      if (bytes[i + 3] < 100) continue;
-      const color = new THREE.Color().setRGB(
-        bytes[i] / 255,
-        bytes[i + 1] / 255,
-        bytes[i + 2] / 255,
-        THREE.SRGBColorSpace,
-      );
-      pixels.push([((i / 4) % w) - w / 2 + 0.5, h / 2 - Math.floor(i / 4 / w) - 0.5, color]);
-    }
-    patterns.set(id, pixels);
+    const { data } = canvas.getContext('2d').getImageData(0, 0, width, height);
+    patterns.set(id, extrudePixels(data, width, height));
   }
-  const pixels = patterns.get(id);
-  const mesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1.75),
-    new THREE.MeshLambertMaterial(),
-    pixels.length,
-  );
-  const matrix = new THREE.Matrix4();
-  pixels.forEach(([x, y, color], i) => {
-    mesh.setMatrixAt(i, matrix.makeTranslation(x, y, 0));
-    mesh.setColorAt(i, color);
-  });
-  mesh.scale.setScalar(size / canvas.width);
+  // CPU arrays are immutable. Each held item or loose drop owns its GPU
+  // buffers so removing it never invalidates another copy in the world.
+  const p = patterns.get(id);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(p.positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(p.normals, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(p.colors, 3));
+  geo.setIndex(new THREE.BufferAttribute(p.indices, 1));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  mesh.scale.setScalar(size / width);
   return mesh;
 }

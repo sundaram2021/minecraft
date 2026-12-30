@@ -27,6 +27,8 @@ export class Skybox {
       horizon: { value: color(0xffffff) },
       zenith: { value: color(0x328af3) },
       sun: { value: new THREE.Vector3() },
+      solarRight: { value: new THREE.Vector3(0.86, 0, -0.58).normalize() },
+      solarUp: { value: new THREE.Vector3() },
       day: { value: 1 },
     };
     this.dome = new THREE.Mesh(
@@ -38,23 +40,25 @@ export class Skybox {
         vertexShader: `varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
         fragmentShader: `varying vec3 ray;
-      uniform vec3 horizon,zenith,sun;
+      uniform vec3 horizon,zenith,sun,solarRight,solarUp;
       uniform float day;
       void main(){
         vec3 v=normalize(ray);
         float y=max(v.y,0.);
         vec3 c=mix(horizon,zenith,smoothstep(0.,.69,pow(y,.76)));
-        float glow=max(dot(v,sun),0.);
-        c+=vec3(1.,.59,.22)*(pow(glow,12.)*.28+pow(glow,140.)*.75);
-        vec3 u=normalize(cross(sun,vec3(0.,1.,0.)));
-        vec2 p=abs(vec2(dot(v,u),dot(v,cross(u,sun))));
+        float alignment=dot(v,sun);
+        float glow=max(alignment,0.);
+        float g2=glow*glow, g4=g2*g2, g8=g4*g4, g12=g8*g4;
+        float g16=g8*g8, g32=g16*g16, g64=g32*g32;
+        c+=vec3(1.,.59,.22)*(g12*.28+g12*g64*g64*.75);
+        vec2 p=abs(vec2(dot(v,solarRight),dot(v,solarUp)));
         float r=max(p.x,p.y);
         if(day<1.&&y>.1){
           vec2 s=floor(v.xz/(y+.25)*160.);
           float star=fract(sin(dot(s,vec2(13.32,51.97)))*48231.);
           if(star>.998)c+=.8*(1.-day);
         }
-        if(r<.057)c=dot(v,sun)>0.?vec3(1.,.99,.76):vec3(.86,.95,1.);
+        if(r<.057)c=alignment>0.?vec3(1.,.99,.76):vec3(.86,.95,1.);
         else if(r<.073)c+=.11;
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
@@ -101,6 +105,9 @@ export class Skybox {
     const u = this.uniforms;
     u.day.value = day;
     u.sun.value.set(-0.58 * Math.cos(a), h, -0.86 * Math.cos(a)).normalize();
+    // The sun follows a fixed plane. Compute the basis once per frame
+    // instead of normalizing a cross product per pixel, even at noon.
+    u.solarUp.value.crossVectors(u.solarRight.value, u.sun.value);
     u.horizon.value
       .setHex(0x28325a)
       .lerp(color(0xc2eaff), day)

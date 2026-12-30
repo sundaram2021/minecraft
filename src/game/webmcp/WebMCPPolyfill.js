@@ -1,12 +1,15 @@
 // Mirror the game tools locally for the original inspector and expose them to
 // native clients without overriding a browser-owned ModelContext.
 function validate(value, schema = {}, name = 'input') {
-  const { type, properties = {}, required = [], items, minimum, maximum } = schema;
+  const { type, items, minimum, maximum } = schema;
   if (type === 'object') {
     if (!value || typeof value !== 'object' || Array.isArray(value))
       throw Error('Expected object for ' + name);
+    const { properties = {}, required = [] } = schema;
     for (const key of required) if (!Object.hasOwn(value, key)) throw Error('Missing ' + key);
-    for (const [key, v] of Object.entries(value)) {
+    for (const key in value) {
+      if (!Object.hasOwn(value, key)) continue;
+      const v = value[key];
       if (Object.hasOwn(properties, key)) validate(v, properties[key], key);
       else if (['x', 'y', 'z', 'dx', 'dy', 'dz'].includes(key)) validate(v, { type: 'number' }, key);
     }

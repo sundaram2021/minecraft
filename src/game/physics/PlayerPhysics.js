@@ -20,6 +20,10 @@ export class PlayerPhysics {
     this.velocity = new THREE.Vector3(0, 0, 0);
     this.aabb = new AABB(0, 0, 0, 0, 0, 0);
 
+    // Both collision sweeps run sequentially and can share scratch boxes.
+    this.boxPool = [];
+    this.nearby = [];
+
     // States
     this.onGround = false;
     this.inWater = false;
@@ -59,7 +63,18 @@ export class PlayerPhysics {
     return new THREE.Vector3(this.position.x, this.position.y + this.currentEyeHeight, this.position.z);
   }
 
-  // Collect potential colliding voxel bounding boxes around player
+  addBox(x0, y0, z0, x1, y1, z1) {
+    const box = (this.boxPool[this.nearby.length] ??= new AABB());
+    box.minX = x0;
+    box.minY = y0;
+    box.minZ = z0;
+    box.maxX = x1;
+    box.maxY = y1;
+    box.maxZ = z1;
+    this.nearby.push(box);
+  }
+
+  // Borrowed scratch space, valid until the next collision query.
   getSurroundingBlockBoxes(box) {
     const minX = Math.floor(box.minX - 0.5);
     const maxX = Math.ceil(box.maxX + 0.5);
@@ -68,7 +83,7 @@ export class PlayerPhysics {
     const minZ = Math.floor(box.minZ - 0.5);
     const maxZ = Math.ceil(box.maxZ + 0.5);
 
-    const boxes = [];
+    this.nearby.length = 0;
 
     for (let y = minY; y <= maxY; y++) {
       for (let z = minZ; z <= maxZ; z++) {
@@ -79,16 +94,15 @@ export class PlayerPhysics {
             if (def.solid && !def.isPlantOrMesh) {
               const shape = parts(blockId, this.chunkManager, x, y, z);
               if (shape) {
-                for (const [a, b, c, d, e, f] of shape)
-                  boxes.push(new AABB(x + a, y + b, z + c, x + d, y + e, z + f));
-              } else boxes.push(new AABB(x, y, z, x + 1, y + 1, z + 1));
+                for (const [a, b, c, d, e, f] of shape) this.addBox(x + a, y + b, z + c, x + d, y + e, z + f);
+              } else this.addBox(x, y, z, x + 1, y + 1, z + 1);
             }
           }
         }
       }
     }
 
-    return boxes;
+    return this.nearby;
   }
 
   // Check water / special blocks
@@ -142,27 +156,24 @@ export class PlayerPhysics {
     this.jumpBuffer = inputState.jump ? 0.1 : Math.max(0, this.jumpBuffer - dt);
     if (this.inWater || this.isFlying) this.lastGrounded = 1;
 
-    this.isSprinting = inputState.sprint && inputState.forward && !this.isSneaking;
+    const forward = (inputState.forward ? 1 : 0) - (inputState.backward ? 1 : 0) - (inputState.axisY || 0);
+    const right = (inputState.right ? 1 : 0) - (inputState.left ? 1 : 0) + (inputState.axisX || 0);
     this.isSneaking = inputState.sneak && this.onGround && !this.inWater && !this.isFlying;
+    this.isSprinting = inputState.sprint && forward > 0.2 && !this.isSneaking;
 
     // Use the same eye position for aiming and the camera. Ease between
     // swimming, crouching and standing to avoid a snap at the waterline.
     const eye = this.inWater ? this.swimEyeHeight : this.isSneaking ? this.crouchEyeHeight : this.eyeHeight;
     this.currentEyeHeight += (eye - this.currentEyeHeight) * (1 - Math.exp(-dt * 14));
 
-    // Movement direction from camera yaw
-    const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw)).normalize();
-    const right = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw)).normalize();
-
-    let moveDir = new THREE.Vector3(0, 0, 0);
-    if (inputState.forward) moveDir.add(forward);
-    if (inputState.backward) moveDir.sub(forward);
-    if (inputState.right) moveDir.add(right);
-    if (inputState.left) moveDir.sub(right);
-
-    if (moveDir.lengthSq() > 0) {
-      moveDir.normalize();
-    }
+    // Rotate the combined local axes into world space. Clamp the diagonal
+    // without forcing a gentle stick deflection up to full walking speed.
+    const magnitude = Math.hypot(forward, right);
+    const divisor = Math.max(1, magnitude);
+    const sin = Math.sin(cameraYaw),
+      cos = Math.cos(cameraYaw);
+    const moveX = (right * cos - forward * sin) / divisor;
+    const moveZ = (-right * sin - forward * cos) / divisor;
 
     // Determine target speed AAA: soul sand slows 40%, souls soil slight boost on sprint, ice slippery handled via friction
     let targetSpeed = this.walkSpeed;
@@ -176,18 +187,10 @@ export class PlayerPhysics {
 
     // Apply horizontal acceleration & ground/air friction
 
-    const friction = this.isFlying
-      ? 27
-      : this.onGround
-        ? moveDir.lengthSq()
-          ? 32
-          : 42
-        : this.inWater
-          ? 9
-          : 6;
+    const friction = this.isFlying ? 27 : this.onGround ? (magnitude ? 32 : 42) : this.inWater ? 9 : 6;
 
-    this.velocity.x += (moveDir.x * targetSpeed - this.velocity.x) * Math.min(1, friction * dt);
-    this.velocity.z += (moveDir.z * targetSpeed - this.velocity.z) * Math.min(1, friction * dt);
+    this.velocity.x += (moveX * targetSpeed - this.velocity.x) * Math.min(1, friction * dt);
+    this.velocity.z += (moveZ * targetSpeed - this.velocity.z) * Math.min(1, friction * dt);
 
     // Vertical Physics with ladder climb, sweet swim, soul soil boost
     if (this.isFlying) {
@@ -199,7 +202,7 @@ export class PlayerPhysics {
       this.velocity.y *= 0.52; // sticky ladder
       if (inputState.jump) this.velocity.y = 3.2;
       else if (inputState.sneak) this.velocity.y = -2.2;
-      else if (inputState.forward || inputState.backward) this.velocity.y = 2.0;
+      else if (forward) this.velocity.y = 2.0;
       else this.velocity.y = Math.max(-1.5, this.velocity.y - 1.5 * dt);
       if (this.onGround && inputState.jump) {
         this.velocity.y = this.jumpForce * 0.92;

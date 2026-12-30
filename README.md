@@ -42,6 +42,20 @@ You can keep exploring after lighting the beacon. Water spreads down and across 
 | Pause, settings, save | Esc |
 | Performance and coordinates | F3 |
 
+### Standard gamepad
+
+Press a button with the game tab focused. Use **Start** to play or pause. The left stick moves, the right stick aims, and a gentle tilt lets you walk slowly. Click the left stick to sprint or the right stick to toggle flight in Creative.
+
+| Action | Xbox-style button |
+| --- | --- |
+| Jump or swim up, sneak or descend | A, B |
+| Mine or attack, place or use | RT, LT |
+| Previous or next hotbar slot | LB, RB or D-pad left and right |
+| Pack, quick build | X, Y |
+| Navigate menus, select, go back | D-pad, A, B |
+
+The browser must expose a standard mapping. Text entry and file dialogs still use the keyboard or mouse.
+
 Creative mode includes a searchable catalog and unlimited placement. Quick build provides six free blueprints in either mode. They replace terrain, so check the site first. The undo history covers the last 20 building commands in the current session.
 
 ## Saves
@@ -73,7 +87,9 @@ World-editing tools such as `teleport`, `give_item`, `place_block`, `set_blocks_
 
 ## Performance and verification
 
-Terrain generation and meshing run in separate workers. Edits can rebuild a nearby mesh while the next chunk loads. Only the four neighboring border strips travel with a chunk. The camera rejects hidden faces in four-block cells and the sun keeps the full mesh for shadow updates. Opaque ground renders before cutout leaves, and compatible animal rigs share one draw call. The hotbar caches recently held models.
+Terrain generation and meshing run in separate workers. Edits can rebuild a nearby mesh while the next chunk loads. Only the four neighboring border strips travel with a chunk. The camera rejects hidden faces in four-block cells and the sun keeps the full mesh for shadow updates. Opaque ground renders before cutout leaves, and compatible animal rigs share one draw call. The hotbar caches recently held models. The tool mesher preserves every visible pixel, merges same-color faces and skips hidden faces inside an item. Animal skins share a texture atlas.
+
+Direct edits get priority. The mesh worker accepts up to four pending chunks for a large build and skips redundant work on empty borders. A new edit can invalidate an older worker result, so the renderer avoids uploading stale geometry while keeping continuous construction visible.
 
 The game starts at full canvas resolution with a view distance of five chunks. Hardware renderers use sun shadows by default. Software WebGL uses vertex lighting. Auto resolution is optional and does not change the view distance. Press **F3** during play to see the measured rate, renderer, draw calls and resolution.
 
@@ -91,6 +107,8 @@ With the preview running on port 4173, use another terminal.
 pnpm test:browser
 pnpm test:stress
 pnpm test:traverse
+pnpm test:heavy
+pnpm test:controls
 ```
 
 Run `pnpm test:native` to repeat the tool suite through Chromium’s native ModelContext with experimental web features enabled. This check fails if the browser lacks native support.
@@ -98,5 +116,19 @@ Run `pnpm test:native` to repeat the tool suite through Chromium’s native Mode
 Override `URL` or `CHROMIUM_PATH` for a different server or Chromium executable. Each suite starts with fresh storage. The browser checks include an unaided harvest and crafting run and a separate fixture-based test of the 30 tools and saved world. The stress run edits and undoes 12 batches of 4,096 blocks, builds and undoes six structures, turns the camera in rain with creatures, then travels between distant areas. It reports frame times, draw calls, triangle counts and chunk recovery. Frame rate depends on the renderer, resolution and device.
 
 The traversal test fixes the drawing buffer at 1280 × 720 and distance at five chunks. After the initial load, it holds W across two 34-block stretches in flight. On the second stretch it places eight-block bridge rows through WebMCP as it flies. The output includes FPS, p95 frame interval, draw calls, submitted triangles and edit times. A smooth 60 FPS requires a frame about every 16.7 ms. Run `HEADED=1 pnpm test:traverse` with GPU-accelerated Chromium on the target device for a hardware measurement. Check the reported renderer before interpreting results.
+
+### Load and input checks
+
+- **Heavy load** starts with 28 creatures and rain. Each of 64 rounds places 4,096 blocks across four chunks, waits for rebuilt meshes and a render, checks every voxel, then repeats the checks after undo. The report includes frame intervals, edit time, time to rebuilt terrain, peak geometry count and retained edits. Set `ROUNDS` to extend it.
+- **Controls** uses browser keyboard, wheel, mouse buttons and drag aiming while WebMCP repeatedly edits 512 blocks nearby. It times trusted input events through the first matching draw and waits for a WebGL fence. These measurements include browser queueing and fence polling. They exclude physical device and display latency. The survival test separately requires pointer capture.
+- **Gamepad** runs in the controls suite. Simulated standard controller snapshots drive the production browser input loop, menus, physics, tools and camera. The test checks the first frame, button holds, analog drift, trigger actions and disconnects. It cannot measure a physical controller.
+
+Use the optional thresholds below to make a performance miss fail a run. Check that the output reports hardware rendering before interpreting these as GPU measurements. A 60 Hz display can report slightly more than 16.7 ms even with vertical sync.
+
+```sh
+HEADED=1 MIN_FPS=60 MAX_P95_MS=17 pnpm test:traverse
+HEADED=1 MIN_FPS=60 MAX_P95_MS=17 pnpm test:heavy
+HEADED=1 INPUT_ROUNDS=10 MAX_INPUT_P95_MS=50 pnpm test:controls
+```
 
 [MIT license](LICENSE)

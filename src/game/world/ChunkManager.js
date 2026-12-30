@@ -7,6 +7,16 @@ import { textureAtlas } from './TextureAtlas.js';
 import { BLOCKS, BLOCK_DEFS } from './Blocks.js';
 import { WORLD_HEIGHT } from './WorldGen.js';
 
+// Only these tile changes need water, light or crop simulation. Keep the
+// hot path for structural edits free of temporary arrays and closures.
+const monitored = new Set([
+  BLOCKS.TORCH,
+  BLOCKS.SIGNAL_LAMP,
+  BLOCKS.FARMLAND,
+  BLOCKS.SPROUT,
+  BLOCKS.YOUNG_WHEAT,
+  BLOCKS.WATER,
+]);
 const sides = [
   ['west', 'east', -1, 0],
   ['east', 'west', 1, 0],
@@ -35,6 +45,13 @@ export class ChunkManager {
     this.edits = new Map();
     this.renderDistance = 5;
     this.dirty = new Set();
+    this.inFlight = [];
+    // Coalesce synchronous WebMCP batches into one worker dispatch. A click
+    // between frames can begin remeshing without waiting for the next rAF.
+    this.flushEdits = () => {
+      this.flushQueued = false;
+      if (this.worker && this.inFlight.length < 4) this.pump();
+    };
     this.needed = [];
     this.visible = new Set();
     this.solidMaterial = software
@@ -86,7 +103,7 @@ export class ChunkManager {
         this.generating = null;
         if (!item || !this.generator) return;
         if (this.visible.has(item.key) && !this.chunks.has(item.key)) {
-          this.attach(Object.assign(new Chunk(item.cx, item.cz), { blocks: data.blocks }));
+          this.attach(new Chunk(item.cx, item.cz, data.blocks));
         }
         this.pump();
       };
@@ -103,8 +120,8 @@ export class ChunkManager {
     this.generator = null;
     this.worker?.terminate();
     this.worker = null;
-    if (this.meshing) this.dirty.add(this.meshing.chunk);
-    this.meshing = null;
+    for (const chunk of this.inFlight) if (this.chunks.get(chunk.key) === chunk) this.dirty.add(chunk);
+    this.inFlight.length = 0;
     this.center = null;
   }
 
@@ -125,7 +142,15 @@ export class ChunkManager {
   }
 
   setBlock(x, y, z, id) {
-    if (![x, y, z, id].every(Number.isSafeInteger) || y < 0 || y >= WORLD_HEIGHT || !BLOCK_DEFS[id])
+    if (
+      !Number.isSafeInteger(x) ||
+      !Number.isSafeInteger(y) ||
+      !Number.isSafeInteger(z) ||
+      !Number.isSafeInteger(id) ||
+      y < 0 ||
+      y >= WORLD_HEIGHT ||
+      !BLOCK_DEFS[id]
+    )
       return false;
     const chunk = this.getChunk(Math.floor(x / 16), Math.floor(z / 16));
     if (!chunk) return false;
@@ -146,25 +171,57 @@ export class ChunkManager {
       if (!edits) this.edits.set(chunk.key, (edits = new Map()));
       edits.set(index, id);
     }
-    if (id === BLOCKS.WATER || previous === BLOCKS.WATER || id === BLOCKS.AIR)
+    if (id === BLOCKS.AIR || monitored.has(id) || monitored.has(previous))
       this.onChange?.(x, y, z, previous, id);
-    else if (
-      [BLOCKS.TORCH, BLOCKS.SIGNAL_LAMP, BLOCKS.FARMLAND, BLOCKS.SPROUT, BLOCKS.YOUNG_WHEAT].some(
-        (v) => id === v || previous === v,
-      )
-    )
-      this.onChange?.(x, y, z, previous, id);
-    chunk.needsRebuild = true;
     this.dirty.add(chunk);
-    if (!(x & 15) || (x & 15) === 15 || !(z & 15) || (z & 15) === 15)
-      for (const n of Object.values(chunk.neighbors)) if (n?.needsRebuild) this.dirty.add(n);
+    if (this.worker && this.inFlight.length < 4 && !this.flushQueued) {
+      this.flushQueued = true;
+      queueMicrotask(this.flushEdits);
+    }
+    const n = chunk.neighbors,
+      lx = x & 15,
+      lz = z & 15;
+    if (lx === 0) this.touchBorder(n.west, 15, y, lz, true);
+    if (lx === 15) this.touchBorder(n.east, 0, y, lz, true);
+    if (lz === 0) this.touchBorder(n.north, lx, y, 15, false);
+    if (lz === 15) this.touchBorder(n.south, lx, y, 0, false);
     return true;
   }
 
-  setBlocksBatch(blocks) {
+  // A border change affects facing voxels, connected shapes and their
+  // one-voxel ambient-occlusion halo. Empty borders need no new geometry.
+  touchBorder(chunk, x, y, z, alongZ) {
+    if (!chunk || this.dirty.has(chunk)) return;
+    const offset = alongZ ? z : x;
+    const step = alongZ ? 16 : 1;
+    for (let dy = -1; dy <= 1; dy++) {
+      const i = Chunk.getIndex(x, y + dy, z);
+      if (
+        chunk.blocks[i] ||
+        (offset > 0 && chunk.blocks[i - step]) ||
+        (offset < 15 && chunk.blocks[i + step])
+      ) {
+        chunk.needsRebuild = true;
+        this.dirty.add(chunk);
+        return;
+      }
+    }
+  }
+
+  // Direct player actions take precedence over background structures and
+  // terrain streaming, without interrupting the worker's current job.
+  editBlock(x, y, z, id) {
+    if (!this.setBlock(x, y, z, id)) return false;
+    this.priority = this.getChunk(Math.floor(x / 16), Math.floor(z / 16));
+    return true;
+  }
+
+  setBlocksBatch(blocks, restore = false) {
     for (const b of blocks) {
-      this.loadChunk(Math.floor(b.x / 16), Math.floor(b.z / 16));
-      this.setBlock(b.x, b.y, b.z, b.blockId);
+      const cx = Math.floor(b.x / 16),
+        cz = Math.floor(b.z / 16);
+      if (!this.getChunk(cx, cz)) this.loadChunk(cx, cz);
+      this.setBlock(b.x, b.y, b.z, restore ? b.oldBlockId : b.blockId);
     }
   }
 
@@ -191,7 +248,7 @@ export class ChunkManager {
       if (!other) continue;
       chunk.neighbors[side] = other;
       other.neighbors[opposite] = chunk;
-      if (other.solidMesh || this.meshing?.chunk === other) this.dirty.add(other);
+      if (other.solidMesh || this.inFlight.includes(other)) this.dirty.add(other);
     }
     this.dirty.add(chunk);
     this.onLoad?.(chunk);
@@ -266,17 +323,22 @@ export class ChunkManager {
   }
 
   get job() {
-    return this.meshing || this.generating;
+    return this.inFlight[0] || this.generating;
   }
 
   finish(data) {
-    const work = this.meshing;
-    this.meshing = null;
-    if (!work || !this.worker) return;
-    const { chunk, key } = work;
+    const chunk = this.inFlight.shift();
+    if (!chunk || !this.worker) return;
+    const { key } = chunk;
     if (this.chunks.get(key) === chunk) {
       if (!this.visible.has(key)) this.dirty.add(chunk);
-      else this.install(chunk, unpack(data.solid, data.range), unpack(data.water));
+      // A second edit can overtake a worker result. Skip that obsolete
+      // upload once, but keep showing progress during continuous edits.
+      else if (chunk.solidMesh && this.dirty.has(chunk) && !chunk.deferred) chunk.deferred = true;
+      else {
+        chunk.deferred = false;
+        this.install(chunk, unpack(data.solid, data.range), unpack(data.water));
+      }
     }
     this.pump();
   }
@@ -301,21 +363,40 @@ export class ChunkManager {
         }
       }
     }
-    if (this.meshing) return;
-    let next;
-    for (const chunk of this.dirty) {
-      if (!this.visible.has(chunk.key)) continue;
-      if (chunk.solidMesh && chunk.needsRebuild) {
-        next = chunk;
-        break;
-      }
-      if (
-        !next &&
-        (!(this.needed.length || this.generating) || Object.values(chunk.neighbors).every(Boolean))
-      )
-        next = chunk;
+    // The single worker processes messages FIFO. Keep a short pipeline of
+    // edits so a four-chunk build does not require four round trips through
+    // a busy main thread. Stream only one speculative chunk at a time.
+    while (this.inFlight.length < 4) {
+      const next = this.nextMesh();
+      if (!next || (this.inFlight.length && !(next.solidMesh && next.needsRebuild))) return;
+      this.submit(next);
+      if (!this.worker) return;
     }
-    if (!next) return;
+  }
+
+  nextMesh() {
+    let next;
+    if (this.priority && !this.inFlight.includes(this.priority)) {
+      if (this.dirty.has(this.priority) && this.visible.has(this.priority.key)) next = this.priority;
+      this.priority = null;
+    }
+    if (!next)
+      for (const chunk of this.dirty) {
+        if (!this.visible.has(chunk.key) || this.inFlight.includes(chunk)) continue;
+        if (chunk.solidMesh && chunk.needsRebuild) {
+          next = chunk;
+          break;
+        }
+        if (
+          !next &&
+          (!(this.needed.length || this.generating) || Object.values(chunk.neighbors).every(Boolean))
+        )
+          next = chunk;
+      }
+    return next;
+  }
+
+  submit(next) {
     this.dirty.delete(next);
     next.needsRebuild = false;
     if (!this.worker) {
@@ -323,7 +404,7 @@ export class ChunkManager {
       this.install(next, solidGeo, transGeo);
       return;
     }
-    this.meshing = { chunk: next, key: next.key };
+    this.inFlight.push(next);
     const neighbors = {};
     const transfers = [];
     for (const [side, neighbor] of Object.entries(next.neighbors)) {
@@ -392,6 +473,8 @@ export class ChunkManager {
     this.generating = null;
     this.generator = null;
     this.worker?.terminate();
+    this.worker = null;
+    this.inFlight.length = 0;
     for (const chunk of this.chunks.values()) this.unload(chunk);
     this.solidMaterial.dispose();
     this.cutoutMaterial.dispose();

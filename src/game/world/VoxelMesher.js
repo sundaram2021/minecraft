@@ -81,11 +81,21 @@ const FACES = [
   },
 ];
 
+// A buried terrain voxel has no visible face. Check the common interior
+// case directly against contiguous storage, leaving borders and non-cube
+// shapes to the general mesher below.
+const opaque = new Uint8Array(Math.max(...Object.values(BLOCKS)) + 1);
+for (const id of Object.values(BLOCKS)) {
+  const def = getBlockDef(id);
+  if (!def.transparent && !def.liquid) opaque[id] = 1;
+}
+
 const AO_CURVE = [0.45, 0.65, 0.82, 1.0];
 
 export class VoxelMesher {
   // Build Three.js BufferGeometry for solid and transparent passes of a chunk
   static buildChunkGeometry(chunk, atlas) {
+    const blocks = chunk.blocks;
     const solidPos = [];
     const solidNorm = [];
     const solidUv = [];
@@ -93,9 +103,7 @@ export class VoxelMesher {
     const solidIdx = [];
 
     const transPos = [];
-    const transNorm = [];
-    const transUv = [];
-    const transCol = [];
+
     const transIdx = [];
 
     let solidVertCount = 0;
@@ -124,7 +132,8 @@ export class VoxelMesher {
       if (y === cut) buried = solidIdx.length;
       for (let lz = 0; lz < 16; lz++) {
         for (let lx = 0; lx < 16; lx++) {
-          const blockId = chunk.getBlock(lx, y, lz);
+          const index = y * 256 + lz * 16 + lx;
+          const blockId = blocks[index];
           if (blockId === BLOCKS.AIR) continue;
 
           maxY = y + 1;
@@ -135,10 +144,7 @@ export class VoxelMesher {
           const isPlant = def.isPlantOrMesh;
 
           const posArr = isLiquid ? transPos : solidPos;
-          const normArr = isLiquid ? transNorm : solidNorm;
-          const uvArr = isLiquid ? transUv : solidUv;
-          const colArr = isLiquid ? transCol : solidCol;
-          const idxArr = isLiquid ? transIdx : y >= cut && def.transparent ? cutoutIdx : solidIdx;
+          const idxArr = y >= cut && def.transparent ? cutoutIdx : solidIdx;
 
           const boxes = parts(blockId, chunk, lx, y, lz);
           if (boxes) {
@@ -220,6 +226,22 @@ export class VoxelMesher {
             continue;
           }
 
+          if (
+            lx > 0 &&
+            lx < 15 &&
+            lz > 0 &&
+            lz < 15 &&
+            y > 0 &&
+            y < WORLD_HEIGHT - 1 &&
+            opaque[blocks[index + 256]] &&
+            opaque[blocks[index - 256]] &&
+            opaque[blocks[index - 1]] &&
+            opaque[blocks[index + 1]] &&
+            opaque[blocks[index - 16]] &&
+            opaque[blocks[index + 16]]
+          )
+            continue;
+
           // 2. Standard 6-Face Voxel Meshing
           for (let f = 0; f < 6; f++) {
             const face = FACES[f];
@@ -252,30 +274,6 @@ export class VoxelMesher {
 
             if (!shouldRender) continue;
 
-            // Get texture key for this face
-            let texKey = 'stone';
-            if (def.textures) {
-              if (face.name === 'top') texKey = def.textures.top || def.textures.all || 'dirt';
-              else if (face.name === 'bottom') texKey = def.textures.bottom || def.textures.all || 'dirt';
-              else if (
-                face.name === 'north' ||
-                face.name === 'south' ||
-                face.name === 'east' ||
-                face.name === 'west'
-              ) {
-                texKey =
-                  def.textures[face.name] ||
-                  (face.name === 'south' && def.textures.front) ||
-                  def.textures.side ||
-                  def.textures.all ||
-                  'dirt';
-              }
-            }
-            const uv = atlas[texKey] || atlas.stone;
-
-            // Compute 4-corner Ambient Occlusion (AO)
-            const [ao0, ao1, ao2, ao3] = VoxelMesher.computeFaceAO(chunk, lx, y, lz, f);
-
             const wx = startWx + lx;
             const wz = startWz + lz;
             const corners = face.corners;
@@ -303,7 +301,35 @@ export class VoxelMesher {
               wz + corners[3][2],
             );
 
-            normArr.push(
+            // Water uses world-space position alone in its ripple shader.
+            if (isLiquid) {
+              transIdx.push(vertBase, vertBase + 1, vertBase + 2, vertBase, vertBase + 2, vertBase + 3);
+              transVertCount += 4;
+              continue;
+            }
+            // Get texture key for this face
+            let texKey = 'stone';
+            if (def.textures) {
+              if (face.name === 'top') texKey = def.textures.top || def.textures.all || 'dirt';
+              else if (face.name === 'bottom') texKey = def.textures.bottom || def.textures.all || 'dirt';
+              else if (
+                face.name === 'north' ||
+                face.name === 'south' ||
+                face.name === 'east' ||
+                face.name === 'west'
+              ) {
+                texKey =
+                  def.textures[face.name] ||
+                  (face.name === 'south' && def.textures.front) ||
+                  def.textures.side ||
+                  def.textures.all ||
+                  'dirt';
+              }
+            }
+            const uv = atlas[texKey] || atlas.stone;
+
+            const [ao0, ao1, ao2, ao3] = VoxelMesher.computeFaceAO(chunk, lx, y, lz, f);
+            solidNorm.push(
               norm[0],
               norm[1],
               norm[2],
@@ -318,36 +344,14 @@ export class VoxelMesher {
               norm[2],
             );
 
-            if (isLiquid) {
-              // Full face UVs for procedural animated water caustics
-              uvArr.push(wx, -wz - 1, wx + 1, -wz - 1, wx + 1, -wz, wx, -wz);
-            } else {
-              uvArr.push(uv.u0, uv.v0, uv.u1, uv.v0, uv.u1, uv.v1, uv.u0, uv.v1);
-            }
-
+            solidUv.push(uv.u0, uv.v0, uv.u1, uv.v0, uv.u1, uv.v1, uv.u0, uv.v1);
             // Vertex colors combining Face Light + AO multiplier
             const l0 = faceLight * AO_CURVE[ao0];
             const l1 = faceLight * AO_CURVE[ao1];
             const l2 = faceLight * AO_CURVE[ao2];
             const l3 = faceLight * AO_CURVE[ao3];
 
-            if (blockId === BLOCKS.WATER) {
-              // Water blue vertex lighting
-              colArr.push(
-                0.85 * l0,
-                0.95 * l0,
-                1.0 * l0,
-                0.85 * l1,
-                0.95 * l1,
-                1.0 * l1,
-                0.85 * l2,
-                0.95 * l2,
-                1.0 * l2,
-                0.85 * l3,
-                0.95 * l3,
-                1.0 * l3,
-              );
-            } else if (
+            if (
               (blockId === BLOCKS.GRASS && face.name === 'top') ||
               blockId === BLOCKS.OAK_LEAVES ||
               blockId === BLOCKS.BIRCH_LEAVES ||
@@ -360,7 +364,7 @@ export class VoxelMesher {
               const tr = t,
                 tg = 0.97 + (t - 0.93) * 0.4,
                 tb = 1.03;
-              colArr.push(
+              solidCol.push(
                 tr * l0,
                 tg * l0,
                 tb * l0,
@@ -375,10 +379,10 @@ export class VoxelMesher {
                 tb * l3,
               );
             } else {
-              colArr.push(l0, l0, l0, l1, l1, l1, l2, l2, l2, l3, l3, l3);
+              solidCol.push(l0, l0, l0, l1, l1, l1, l2, l2, l2, l3, l3, l3);
             }
 
-            // Anisotropy Quad Flip for smooth lighting gradient
+            // Pick the diagonal with the smoothest ambient lighting.
             if (ao0 + ao2 > ao1 + ao3) {
               idxArr.push(vertBase, vertBase + 1, vertBase + 2);
               idxArr.push(vertBase, vertBase + 2, vertBase + 3);
@@ -387,11 +391,7 @@ export class VoxelMesher {
               idxArr.push(vertBase + 1, vertBase + 3, vertBase);
             }
 
-            if (isLiquid) {
-              transVertCount += 4;
-            } else {
-              solidVertCount += 4;
-            }
+            solidVertCount += 4;
           }
         }
       }
@@ -401,7 +401,7 @@ export class VoxelMesher {
     if (solidPos.length > 0) {
       solidGeo = new THREE.BufferGeometry();
       solidGeo.setAttribute('position', new THREE.Float32BufferAttribute(solidPos, 3));
-      solidGeo.setAttribute('normal', new THREE.Float32BufferAttribute(solidNorm, 3));
+      solidGeo.setAttribute('normal', new THREE.Int8BufferAttribute(solidNorm, 3));
       solidGeo.setAttribute('uv', new THREE.Float32BufferAttribute(solidUv, 2));
       solidGeo.setAttribute('color', new THREE.Float32BufferAttribute(solidCol, 3));
       const sorted = solidIdx.slice(0, buried).concat(grassIdx, cutoutIdx, solidIdx.slice(buried));
@@ -420,9 +420,6 @@ export class VoxelMesher {
     if (transPos.length > 0) {
       transGeo = new THREE.BufferGeometry();
       transGeo.setAttribute('position', new THREE.Float32BufferAttribute(transPos, 3));
-      transGeo.setAttribute('normal', new THREE.Float32BufferAttribute(transNorm, 3));
-      transGeo.setAttribute('uv', new THREE.Float32BufferAttribute(transUv, 2));
-      transGeo.setAttribute('color', new THREE.Float32BufferAttribute(transCol, 3));
       transGeo.setIndex(transIdx);
     }
 

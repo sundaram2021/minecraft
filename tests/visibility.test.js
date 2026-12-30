@@ -93,3 +93,40 @@ test('contact shadows stop at a ledge and clear on despawn', () => {
   herd.dispose();
   assert.equal(scene.children.length, 0);
 });
+
+test('tool meshes retain different colours, holes and outward-facing normals', async () => {
+  const { extrudePixels } = await import('../src/game/crafting/Extrusion.js');
+  const build = (w, pixels) =>
+    extrudePixels(
+      pixels.flatMap((n) => [n, 0, 0, n ? 255 : 0]),
+      w,
+      pixels.length / w,
+    );
+  assert.equal(build(2, [1, 1, 1, 1]).indices.length / 6, 10);
+  const two = build(2, [1, 255]);
+  assert.equal(two.indices.length / 6, 10);
+  assert.ok(two.colors.includes(1));
+  const g = build(3, [1, 1, 1, 1, 0, 1, 1, 1, 1]);
+  assert.equal(g.indices.length / 6, 24);
+  for (let i = 0; i < g.indices.length; i += 3) {
+    const vertex = (j) => new THREE.Vector3().fromArray(g.positions, g.indices[i + j] * 3);
+    const n = vertex(1)
+      .sub(vertex(0))
+      .cross(vertex(2).sub(vertex(0)))
+      .normalize();
+    assert.ok(n.dot(new THREE.Vector3().fromArray(g.normals, g.indices[i] * 3)) > 0.999);
+  }
+});
+
+test('water only submits positions while terrain retains light, texture and axis normals', () => {
+  const chunk = new Chunk(0, 0);
+  chunk.setBlock(6, 68, 6, BLOCKS.WATER);
+  chunk.setBlock(6, 67, 6, BLOCKS.STONE);
+  const { solidGeo, transGeo } = VoxelMesher.buildChunkGeometry(chunk, {
+    stone: { u0: 0, v0: 0, u1: 1, v1: 1 },
+  });
+  assert.deepEqual(Object.keys(transGeo.attributes), ['position']);
+  assert.equal(transGeo.index.count, 5 * 6);
+  assert.ok(solidGeo.attributes.normal.array instanceof Int8Array);
+  for (const attribute of Object.values(solidGeo.attributes)) assert.equal(attribute.count, 24);
+});

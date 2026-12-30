@@ -20,14 +20,22 @@ export class WaterFlow {
   wake(x, y, z) {
     for (const [dx, dy, dz] of around) this.queue.add([x + dx, y + dy, z + dz].join());
   }
+  touchesWater(x, y, z) {
+    // Called for every restored air voxel in a large undo. Avoid allocating
+    // an iterator and an array destructuring callback per neighbour.
+    const w = this.world;
+    return (
+      w.getBlock(x, y + 1, z) === B.WATER ||
+      w.getBlock(x, y - 1, z) === B.WATER ||
+      w.getBlock(x + 1, y, z) === B.WATER ||
+      w.getBlock(x - 1, y, z) === B.WATER ||
+      w.getBlock(x, y, z + 1) === B.WATER ||
+      w.getBlock(x, y, z - 1) === B.WATER
+    );
+  }
   changed(x, y, z, old, id) {
     if (old === B.WATER && id !== B.WATER) this.levels.delete([x, y, z].join());
-    if (
-      old === B.WATER ||
-      id === B.WATER ||
-      (id === B.AIR && around.some(([a, b, c]) => this.world.getBlock(x + a, y + b, z + c) === B.WATER))
-    )
-      this.wake(x, y, z);
+    if (old === B.WATER || id === B.WATER || (id === B.AIR && this.touchesWater(x, y, z))) this.wake(x, y, z);
   }
   update(dt) {
     this.timer += dt;

@@ -30,7 +30,7 @@ export class Pig extends Mob {
 
     // Head (Face on front)
     const headMats = [
-      this.skinMat, this.skinMat, this.skinMat, this.skinMat, this.faceMat, this.skinMat
+      this.skinMat, this.skinMat, this.skinMat, this.skinMat, this.skinMat, this.faceMat
     ];
     this.head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), headMats);
     this.head.position.set(0, 0.8, -0.7);

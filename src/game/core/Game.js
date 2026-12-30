@@ -564,7 +564,7 @@ export class Game {
         if (hit.blockId === BLOCKS.GRASS || hit.blockId === BLOCKS.DIRT) {
           const above = this.chunkManager.getBlock(hit.blockPos.x, hit.blockPos.y + 1, hit.blockPos.z);
           if (above === BLOCKS.AIR) {
-            this.chunkManager.setBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, BLOCKS.FARMLAND);
+            this.chunkManager.editBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, BLOCKS.FARMLAND);
             sound.playBlockPlace('grass');
             this.player.useSelectedItem();
             this.handViewModel.triggerSwing();
@@ -581,7 +581,7 @@ export class Game {
       ) {
         const above = this.chunkManager.getBlock(hit.blockPos.x, hit.blockPos.y + 1, hit.blockPos.z);
         if (above === BLOCKS.AIR) {
-          this.chunkManager.setBlock(hit.blockPos.x, hit.blockPos.y + 1, hit.blockPos.z, BLOCKS.SPROUT);
+          this.chunkManager.editBlock(hit.blockPos.x, hit.blockPos.y + 1, hit.blockPos.z, BLOCKS.SPROUT);
           this.player.useSelectedItem(1);
           this.broadcastUI();
           return true;
@@ -608,7 +608,7 @@ export class Game {
         const overlapsPlayer = def.solid && playerBox.intersects(blockBox);
 
         if (!overlapsPlayer) {
-          const placed = this.chunkManager.setBlock(placePos.x, placePos.y, placePos.z, placeBlockId);
+          const placed = this.chunkManager.editBlock(placePos.x, placePos.y, placePos.z, placeBlockId);
           if (placed) {
             sound.playBlockPlace(def.sound || 'stone');
             this.handViewModel.triggerSwing();
@@ -634,7 +634,7 @@ export class Game {
     this.breakDelay = Math.max(0, (this.breakDelay || 0) - dt);
     if (
       this.breakDelay ||
-      !this.inputManager.mouseButtons.left ||
+      (!this.inputManager.mouseButtons.left && !this.inputManager.pad.mine) ||
       this.isInventoryOpen ||
       this.isCraftingTableOpen ||
       this.isFurnaceOpen ||
@@ -755,7 +755,7 @@ export class Game {
 
   breakBlock(x, y, z, blockId) {
     const def = getBlockDef(blockId);
-    if (def.hardness < 0 || !this.chunkManager.setBlock(x, y, z, BLOCKS.AIR)) return false;
+    if (def.hardness < 0 || !this.chunkManager.editBlock(x, y, z, BLOCKS.AIR)) return false;
     if (def.hardness > 0 && this.player.getSelectedSlot()?.durability) this.player.useSelectedItem();
     const above = this.chunkManager.getBlock(x, y + 1, z);
     if (def.solid && getBlockDef(above).isPlantOrMesh) this.breakBlock(x, y + 1, z, above);
@@ -1009,6 +1009,7 @@ export class Game {
     this.frame = requestAnimationFrame((t) => this.loop(t));
     if (this.busy || document.hidden) this.movement.active?.cancel();
     if (document.hidden) return;
+    this.inputManager.pad.poll(dt);
     if (!this.started) {
       if (!this.ready) return;
       // Leave time for input, menus and the two streaming workers while
@@ -1090,7 +1091,7 @@ export class Game {
       if (physics.position.y < -10) this.spawn();
       this.useDelay = (this.useDelay || 0) - dt;
       if (
-        this.inputManager.mouseButtons.right &&
+        (this.inputManager.mouseButtons.right || this.inputManager.pad.use) &&
         this.useDelay <= 0 &&
         typeof this.player.getSelectedSlot()?.id === 'number'
       )

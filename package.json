@@ -11,6 +11,8 @@
     "test": "node --test tests/*.test.js",
     "test:browser": "node tests/run.cjs browser harvest",
     "test:native": "node tests/run.cjs native",
+    "test:controls": "node tests/run.cjs controls gamepad",
+    "test:heavy": "node tests/run.cjs heavy",
     "test:traverse": "node tests/run.cjs traverse",
     "test:stress": "node tests/run.cjs stress"
   },

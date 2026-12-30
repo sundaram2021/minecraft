@@ -1,5 +1,8 @@
 const { chromium } = require('playwright');
 const suites = {
+  gamepad: require('./gamepad.cjs'),
+  heavy: require('./heavy.cjs'),
+  controls: require('./controls.cjs'),
   browser: require('./browser.cjs'),
   harvest: require('./harvest.cjs'),
   stress: require('./stress.cjs'),
@@ -19,8 +22,14 @@ async function run() {
     for (const name of process.argv.slice(2)) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       page.setDefaultTimeout(90000);
+      const failures = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error' && /WebGLProgram|Shader Error|CONTEXT_LOST/i.test(msg.text()))
+          failures.push(msg.text());
+      });
       await page.goto(process.env.URL || 'http://localhost:4173');
       await suites[name](page);
+      if (failures.length) throw Error(failures.join('\n'));
       await page.close();
     }
   } finally {

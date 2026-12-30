@@ -123,6 +123,38 @@ async function play(page, native = false) {
   assert.equal((await call('station_action', { ...chest, action: 'inspect' })).chest[0].id, 'iron_ingot');
   assert.equal((await call('get_player_state')).gameMode, 'creative');
   assert.match((await call('get_journey')).objective, /Beacon lit/);
+  // A build and immediate undo can overtake the terrain worker. Check the
+  // geometry itself at the intersection of four chunks for stale blocks.
+  if (!native) {
+    await page.waitForFunction(() => game.nearbyReady() && !game.chunkManager.job);
+    const observed = await page.evaluate(async () => {
+      const cm = game.chunkManager;
+      const blocks = [-1, 0].flatMap((x) => [-1, 0].map((z) => ({ x, y: 121, z, block: 'stone' })));
+      const chunks = blocks.map(({ x, z }) => cm.getChunk(x, z));
+      const original = chunks.map((c) => c.solidMesh.sourceGeometry);
+      const placed = await webmcp.callTool('set_blocks_batch', { blocks });
+      const outstanding = cm.inFlight.length;
+      const undone = await webmcp.callTool('undo_last_build', {});
+      if (!placed.success || !undone.success) throw Error('Overlapping edits failed');
+      const limit = performance.now() + 30000;
+      while (
+        chunks.some(
+          (c, i) => cm.inFlight.includes(c) || cm.dirty.has(c) || c.solidMesh.sourceGeometry === original[i],
+        )
+      ) {
+        if (performance.now() > limit) throw Error('Stale border mesh');
+        await new Promise(requestAnimationFrame);
+      }
+      return {
+        outstanding,
+        restored:
+          chunks.every((c) => c.solidMesh.sourceGeometry.userData.maxY <= 121) &&
+          blocks.every((b) => cm.getBlock(b.x, b.y, b.z) === 0),
+      };
+    });
+    assert.equal(observed.outstanding, 4);
+    assert.ok(observed.restored);
+  }
   assert.deepEqual(errors, []);
   console.log('PASS: keyboard, inventory, recipes, furnace, chest, all 30 tools, unload and reload');
 }

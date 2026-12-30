@@ -100,4 +100,10 @@ module.exports = async function traverse(page) {
   assert.equal(result.auto, false);
   assert.deepEqual(result.size, [1280, 720]);
   assert.deepEqual(errors, []);
+  for (const sample of result.stats) {
+    if (process.env.MIN_FPS)
+      assert.ok(sample.fps >= Number(process.env.MIN_FPS), sample.stage + ' missed frame-rate target');
+    if (process.env.MAX_P95_MS)
+      assert.ok(sample.p95ms <= Number(process.env.MAX_P95_MS), sample.stage + ' missed frame-time target');
+  }
 };

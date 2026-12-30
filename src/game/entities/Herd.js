@@ -1,8 +1,9 @@
+import { Coats } from './Coats.js';
 import * as THREE from 'three';
 import { getBlockDef } from '../world/Blocks.js';
 
 // Animate the existing joints in local space, then submit their world matrices
-// to a single box mesh. Textured and non-box rigs retain their own materials.
+// to a single box mesh. Skin and face tiles can vary independently on each joint.
 export class Herd {
   constructor(scene) {
     const capacity = 2048;
@@ -14,6 +15,7 @@ export class Herd {
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
       THREE.DynamicDrawUsage,
     );
+    if (typeof document !== 'undefined') this.coats = new Coats(mesh);
     this.mesh = mesh;
     this.mat = new THREE.Matrix4();
     scene.add(mesh);
@@ -23,19 +25,35 @@ export class Herd {
     let compatible = true;
     mob.group.traverse((o) => {
       if (!o.isMesh) return;
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
       if (
-        !o.material.isMeshLambertMaterial ||
-        o.material.map ||
-        o.material.transparent ||
-        o.geometry.type !== 'BoxGeometry'
+        o.geometry.type !== 'BoxGeometry' ||
+        materials.some(
+          (mat) =>
+            !mat.isMeshLambertMaterial ||
+            mat.transparent ||
+            (mat.map &&
+              (!this.coats ||
+                !mat.map.isCanvasTexture ||
+                mat.map.image.width !== 16 ||
+                mat.map.image.height !== 16)),
+        ) ||
+        materials.slice(0, 5).some((m) => m !== materials[0])
       ) {
         compatible = false;
         return;
       }
+      const material = materials[0],
+        face = materials[5] ?? material;
       const { width, height, depth } = o.geometry.parameters;
-      pieces.push({ node: o, dimensions: new THREE.Vector3(width, height, depth) });
+      pieces.push({ node: o, material, face, dimensions: new THREE.Vector3(width, height, depth) });
     });
     if (!compatible || !pieces.length) return;
+    if (this.coats)
+      for (const part of pieces) {
+        part.tile = this.coats.tile(part.material.map);
+        part.front = this.coats.tile(part.face.map);
+      }
     mob.parts = pieces;
     mob.group.removeFromParent();
   }
@@ -98,14 +116,16 @@ export class Herd {
       // shadow update needs the off-camera animals as well.
       if (planes && planes.some((p) => p.distanceToPoint(mob.position) < -4)) continue;
       mob.group.updateMatrixWorld();
-      for (const { node, dimensions } of mob.parts) {
+      for (const { node, dimensions, material, tile, front } of mob.parts) {
         if (!node.visible || !node.parent.visible) continue;
         mesh.setMatrixAt(i, this.mat.copy(node.matrixWorld).scale(dimensions));
-        mesh.setColorAt(i++, node.material.color);
+        this.coats?.cells.setXY(i, tile, front);
+        mesh.setColorAt(i++, material.color);
       }
     }
     mesh.count = i;
-    for (const attr of [mesh.instanceMatrix, mesh.instanceColor]) {
+    for (const attr of [mesh.instanceMatrix, mesh.instanceColor, this.coats?.cells]) {
+      if (!attr || !i) continue;
       attr.clearUpdateRanges();
       attr.addUpdateRange(0, i * attr.itemSize);
       attr.needsUpdate = true;
@@ -113,6 +133,7 @@ export class Herd {
     mesh.visible = i > 0;
   }
   dispose() {
+    this.coats?.dispose();
     for (const mesh of [this.mesh, this.contactMesh]) {
       if (!mesh) continue;
       mesh.dispose();

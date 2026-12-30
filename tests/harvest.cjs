@@ -5,7 +5,7 @@ module.exports = async function harvest(page) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.waitForFunction(() => window.game?.ready && game.modelContext, null, { timeout: 90000 });
   await page.click('#start-game-btn', { timeout: 60000 });
-  await page.waitForFunction(() => game.started);
+  await page.waitForFunction(() => game.started && game.inputManager.isPointerLocked);
   const call = (name, args = {}) =>
     page.evaluate(([name, args]) => webmcp.callTool(name, args), [name, args]);
   const aim = () => call('look_at', { targetPos: { x: -4.5, y: 68.5, z: -1.5 } });

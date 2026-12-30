@@ -1,4 +1,24 @@
+import { GamepadInput, navigatePanel } from './GamepadInput.js';
 // Input Manager: Handles Keyboard, Mouse, Pointer Lock, Hotbar selection, and UI keys
+
+const movement = new Map(
+  Object.entries({
+    KeyW: 'forward',
+    ArrowUp: 'forward',
+    KeyA: 'left',
+    ArrowLeft: 'left',
+    KeyD: 'right',
+    ArrowRight: 'right',
+    KeyS: 'backward',
+    ArrowDown: 'backward',
+    Space: 'jump',
+    ShiftLeft: 'sneak',
+    ShiftRight: 'sneak',
+    ControlLeft: 'sprint',
+    ControlRight: 'sprint',
+    KeyV: 'sprint',
+  }),
+);
 
 export class InputManager {
   constructor(domElement) {
@@ -43,7 +63,10 @@ export class InputManager {
     this.jumpUntil = 0;
     this.sampled = {};
     this.taps = new Map();
+    this.held = new Set();
 
+    this.pad = new GamepadInput(this);
+    this.onMenuPad = (buttons) => navigatePanel(buttons, () => this.onPauseToggle());
     this.bindEvents();
   }
 
@@ -60,7 +83,7 @@ export class InputManager {
     listen(this.domElement, 'contextmenu', (e) => e.preventDefault());
     listen(document, 'pointerlockchange', () => {
       this.isPointerLocked = document.pointerLockElement === this.domElement;
-      this.newCapture = this.isPointerLocked;
+      this.captureUntil = this.isPointerLocked ? performance.now() + 50 : 0;
       if (!this.isPointerLocked) {
         this.resetTransientState();
         if (this.active?.()) this.onPauseToggle();
@@ -109,6 +132,15 @@ export class InputManager {
       for (const [key, until] of this.taps) if (now < until) keys[key] = true;
       this.taps.clear();
     }
+    if (this.pad.index >= 0) {
+      keys.axisX = this.pad.x;
+      keys.axisY = this.pad.y;
+      keys.jump ||= this.pad.jump;
+      keys.sneak ||= this.pad.sneak;
+      keys.sprint ||= this.pad.sprint;
+    } else if ('axisX' in keys) {
+      keys.axisX = keys.axisY = 0;
+    }
     keys.sprint ||= this.tapSprint;
     if (this.jumpUntil) {
       if (performance.now() < this.jumpUntil) keys.jump = true;
@@ -118,7 +150,9 @@ export class InputManager {
   }
 
   resetTransientState() {
+    this.pad.release();
     this.taps.clear();
+    this.held.clear();
     this.tapSprint = false;
     this.jumpUntil = 0;
     this.lastForward = this.lastSpaceTime = -Infinity;
@@ -205,19 +239,16 @@ export class InputManager {
       this.jumpUntil = now + 180;
     }
 
-    // Movement keys
-    if (code === 'KeyW' || code === 'ArrowUp') {
+    const key = movement.get(code);
+    if (!key) return;
+    this.held.add(code);
+    if (key === 'forward' && !this.keys.forward) {
       const now = performance.now();
       this.tapSprint = now - this.lastForward < 260;
       this.lastForward = now;
-      this.press('forward');
     }
-    if (code === 'KeyS' || code === 'ArrowDown') this.press('backward');
-    if (code === 'KeyA' || code === 'ArrowLeft') this.press('left');
-    if (code === 'KeyD' || code === 'ArrowRight') this.press('right');
-    if (code === 'Space') this.keys.jump = true;
-    if (code === 'ShiftLeft' || code === 'ShiftRight') this.keys.sneak = true;
-    if (code === 'ControlLeft' || code === 'ControlRight' || code === 'KeyV') this.keys.sprint = true;
+    if (['forward', 'backward', 'left', 'right'].includes(key)) this.press(key);
+    else this.keys[key] = true;
   }
 
   press(key) {
@@ -226,25 +257,28 @@ export class InputManager {
   }
 
   handleKeyUp(e) {
-    const code = e.code;
-    if (code === 'KeyW' || code === 'ArrowUp') this.tapSprint = this.keys.forward = false;
-    if (code === 'KeyS' || code === 'ArrowDown') this.keys.backward = false;
-    if (code === 'KeyA' || code === 'ArrowLeft') this.keys.left = false;
-    if (code === 'KeyD' || code === 'ArrowRight') this.keys.right = false;
-    if (code === 'Space') this.keys.jump = false;
-    if (code === 'ShiftLeft' || code === 'ShiftRight') this.keys.sneak = false;
-    if (code === 'ControlLeft' || code === 'ControlRight' || code === 'KeyV') this.keys.sprint = false;
+    const key = movement.get(e.code);
+    if (!key) return;
+    this.held.delete(e.code);
+    // Releasing one binding must not cancel a second held binding.
+    for (const code of this.held) if (movement.get(code) === key) return;
+    this.keys[key] = false;
+    if (key === 'forward') this.tapSprint = false;
   }
 
   handleMouseMove(e) {
     if (!this.active() || (!this.isPointerLocked && e.target !== this.domElement)) return;
     if (!this.isPointerLocked && !(e.buttons & 1)) return;
     // Ignore the initial warp to the canvas center on pointer capture.
-    if (this.newCapture && (Math.abs(e.movementX) > 150 || Math.abs(e.movementY) > 150)) {
-      this.newCapture = false;
+    const recent = performance.now() < this.captureUntil;
+    this.captureUntil = 0;
+    if (
+      recent &&
+      Math.abs(e.clientX - innerWidth / 2) < 2 &&
+      Math.abs(e.clientY - innerHeight / 2) < 2 &&
+      (Math.abs(e.movementX) > 150 || Math.abs(e.movementY) > 150)
+    )
       return;
-    }
-    this.newCapture = false;
     this.mouseDeltaX += e.movementX || 0;
     this.mouseDeltaY += e.movementY || 0;
   }

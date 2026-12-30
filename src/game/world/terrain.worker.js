@@ -14,13 +14,12 @@ self.onmessage = ({ data }) => {
     return;
   }
   const { cx, cz, blocks, neighbors } = data;
-  const chunk = new Chunk(cx, cz);
+  const chunk = new Chunk(cx, cz, blocks);
   if (!blocks) {
     generator.generateChunkData(cx, cz, chunk.blocks);
     self.postMessage({ blocks: chunk.blocks }, [chunk.blocks.buffer]);
     return;
   }
-  chunk.blocks = blocks;
   for (const [side, array] of Object.entries(neighbors)) {
     const row = side === 'north' || side === 'south';
     chunk.neighbors[side] = {

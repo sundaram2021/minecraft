@@ -280,6 +280,7 @@ export function Menu({ game, state: s }) {
             right-click it to craft stronger tools. In Creative, choose blocks in your pack and use Space or
             Shift to fly up or down.
           </p>
+          <p>Controller · Move and look with the sticks. Press the left stick to sprint and the right stick to toggle flight in Creative. A jumps, B sneaks, X opens the pack and Y opens builds. Use RT to mine, LT to place and the bumpers to change slots. Start pauses. Use the D-pad and A in menus.</p>
         </Panel>
       )}
       {page === 'settings' && (
