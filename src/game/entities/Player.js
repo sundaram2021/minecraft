@@ -1,3 +1,4 @@
+import { insert, stack } from '../crafting/Inventory.js';
 import { PlayerPhysics } from '../physics/PlayerPhysics.js';
 import { sound } from '../audio/SoundSynthesizer.js';
 import { BLOCKS } from '../world/Blocks.js';
@@ -31,16 +32,10 @@ export class Player {
     this.inventory = new Array(36).fill(null);
     this.selectedHotbarIndex = 0;
 
-    // Starting items in hotbar - extended starter kit
-    this.inventory[0] = { id: BLOCKS.OAK_LOG, count: 16 };
-    this.inventory[1] = { id: BLOCKS.COBBLESTONE, count: 32 };
-    this.inventory[2] = { id: BLOCKS.TORCH, count: 16 };
-    this.inventory[3] = { id: 'wooden_pickaxe', count: 1, durability: 59, maxDurability: 59 };
-    this.inventory[4] = { id: 'wooden_sword', count: 1, durability: 59, maxDurability: 59 };
-    this.inventory[5] = { id: 'apple', count: 8 };
-    this.inventory[6] = { id: 'shears', count: 1, durability: 238, maxDurability: 238 };
-    this.inventory[7] = { id: 'wooden_hoe', count: 1, durability: 59, maxDurability: 59 };
-    this.inventory[8] = { id: 'wheat', count: 5 };
+    this.inventory[0]=stack('wooden_axe');
+    this.inventory[1]=stack(BLOCKS.TORCH,4);
+    this.inventory[2]=stack('apple',3);
+    this.inventory[3]=stack('wheat_seeds',3);
   }
 
   getSelectedSlot() {
@@ -48,7 +43,7 @@ export class Player {
   }
 
   takeDamage(amount, cause = 'Unknown', knockbackDir = null) {
-    if (this.gameMode === 'creative' || this.health <= 0) return;
+    if (this.gameMode === 'creative' || this.health <= 0 || this.hurtTimer>0) return;
 
     this.health = Math.max(0, this.health - amount);
     this.hurtTimer = 0.4;
@@ -84,27 +79,7 @@ export class Player {
 
   // Add item to inventory (stacks up to 64)
   addItem(itemId, count = 1) {
-    // 1. Try stacking in existing matching slots
-    for (let i = 0; i < this.inventory.length; i++) {
-      const slot = this.inventory[i];
-      if (slot && slot.id === itemId && slot.count < 64 && !slot.durability) {
-        const canTake = 64 - slot.count;
-        const take = Math.min(canTake, count);
-        slot.count += take;
-        count -= take;
-        if (count <= 0) return true;
-      }
-    }
-
-    // 2. Put in first empty slot
-    for (let i = 0; i < this.inventory.length; i++) {
-      if (!this.inventory[i]) {
-        this.inventory[i] = { id: itemId, count };
-        return true;
-      }
-    }
-
-    return false; // Inventory full
+    return insert(this.inventory,{...stack(itemId),count});
   }
 
   // Remove count of selected item or decrement tool durability
@@ -136,6 +111,7 @@ export class Player {
       this.hurtTimer -= dt;
     }
 
+    if (this.physics.inWater || this.physics.isFlying) this.wasInAir=false;
     if (this.gameMode === 'creative') {
       this.health = 20;
       this.hunger = 20;
@@ -177,17 +153,15 @@ export class Player {
     }
 
     // 3. Hunger & Natural Regeneration
-    this.hungerTimer += dt;
-    if (this.hungerTimer >= 30.0) {
+    this.hungerTimer += dt * (this.physics.isSprinting?3:this.physics.inWater?2:1);
+    if (this.hungerTimer >= 52.0) {
       // Natural hunger drain
       this.hungerTimer = 0;
-      if (this.physics.isSprinting) {
-        this.hunger = Math.max(0, this.hunger - 1);
-      }
+      if(this.hunger>0)this.hunger--;else this.takeDamage(2,"Starvation");
     }
 
     // Health regen when hunger is >= 18
-    if (this.hunger >= 18 && this.health < this.maxHealth) {
+    if (this.health>0 && this.hunger >= 18 && this.health < this.maxHealth) {
       this.regenTimer += dt;
       if (this.regenTimer >= 4.0) {
         this.heal(1);
@@ -200,6 +174,7 @@ export class Player {
     this.health = 20;
     this.hunger = 20;
     this.oxygen = 20;
+    this.wasInAir=false; this.peakAirY=spawnPos.y; this.hurtTimer=1; this.hungerTimer=0;
     this.physics.position.copy(spawnPos);
     this.physics.velocity.set(0, 0, 0);
   }

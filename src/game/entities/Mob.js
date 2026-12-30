@@ -39,6 +39,13 @@ export class Mob {
     this.materials = [];
   }
 
+  part(parent,mat,w,h,d,x,y,z){
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat)
+    mesh.position.set(x,y,z)
+    parent.add(mesh)
+    return mesh
+  }
+
   // Create solid colored material
   createColorMaterial(color) {
     const mat = new THREE.MeshLambertMaterial({ color });
@@ -63,46 +70,22 @@ export class Mob {
   }
 
   updatePhysics(dt) {
-    // Gravity
-    if (!this.onGround) {
-      this.velocity.y -= 25.0 * dt;
+    const at=(x,y,z)=>getBlockDef(this.chunkManager.getBlock(Math.floor(x),Math.floor(y),Math.floor(z)))
+    const p=this.position
+    const water=at(p.x,p.y+.32,p.z).liquid
+    this.velocity.y=water?Math.min(2.6,this.velocity.y+dt*30):Math.max(-16,this.velocity.y-dt*25)
+    const x=p.x+this.velocity.x*dt,z=p.z+this.velocity.z*dt
+    if(at(x,p.y+.05,z).solid||at(x,p.y+1,z).solid){
+      if((this.onGround||water)&&!at(x,p.y+1.1,z).solid&&!at(x,p.y+2,z).solid)this.velocity.y=7.7
+      else if(this.onGround)this.yaw+=1.7
+    }else if(this.chunkManager.getChunk(Math.floor(x/16),Math.floor(z/16))){
+      p.x=x;p.z=z
     }
-
-    this.position.x += this.velocity.x * dt;
-    this.position.y += this.velocity.y * dt;
-    this.position.z += this.velocity.z * dt;
-
-    // Ground check
-    const blockBelow = this.chunkManager.getBlock(
-      Math.floor(this.position.x),
-      Math.floor(this.position.y),
-      Math.floor(this.position.z)
-    );
-    const def = getBlockDef(blockBelow);
-    if (def.solid) {
-      this.position.y = Math.floor(this.position.y) + 1.0;
-      this.velocity.y = 0;
-      this.velocity.x *= 0.6;
-      this.velocity.z *= 0.6;
-      this.onGround = true;
-    } else {
-      this.onGround = false;
-    }
-
-    // Auto step-up for mobs
-    const blockFront = this.chunkManager.getBlock(
-      Math.floor(this.position.x - Math.sin(this.yaw) * 0.4),
-      Math.floor(this.position.y),
-      Math.floor(this.position.z - Math.cos(this.yaw) * 0.4)
-    );
-    const blockFrontAbove = this.chunkManager.getBlock(
-      Math.floor(this.position.x - Math.sin(this.yaw) * 0.4),
-      Math.floor(this.position.y + 1),
-      Math.floor(this.position.z - Math.cos(this.yaw) * 0.4)
-    );
-    if (getBlockDef(blockFront).solid && !getBlockDef(blockFrontAbove).solid && this.onGround) {
-      this.velocity.y = 5.0; // Jump over obstacle
-    }
+    const dest=p.y+this.velocity.y*dt
+    this.onGround=false
+    if(this.velocity.y<0&&at(p.x,dest,p.z).solid){
+      p.y=Math.floor(dest)+1;this.velocity.y=0;this.onGround=true
+    }else p.y=dest
 
     this.group.position.copy(this.position);
     this.group.rotation.y = this.yaw;
@@ -140,7 +123,9 @@ export class Mob {
 
   dispose() {
     this.scene.remove(this.group);
+    this.group.traverse(part=>part.geometry?.dispose());
     for (const mat of this.materials) {
+      mat.map?.dispose()
       mat.dispose();
     }
   }

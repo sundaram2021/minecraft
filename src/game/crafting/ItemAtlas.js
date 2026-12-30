@@ -3,7 +3,11 @@
 export class ItemAtlas {
   constructor() {
     this.cache = {};
-    this.init();
+    this.patterns=new Map()
+    this.sources=new Map()
+    this.init()
+    for(const [key,url] of Object.entries(this.cache))this.patterns.set(key,this.sources.get(url))
+    this.sources.clear()
   }
 
   createCanvas(w = 32, h = 32) {
@@ -61,7 +65,6 @@ export class ItemAtlas {
     this.cache['arrow'] = this.drawArrow();
     this.cache['bow'] = this.drawBow();
     this.cache['lapis_lazuli'] = this.drawLapis();
-    this.cache['copper_ingot'] = this.drawIngot([200, 110, 60], [160, 80, 40]);
     this.cache['raw_copper'] = this.drawRawCopper();
     this.cache['copper_ingot'] = this.drawIngot([200, 110, 60], [160, 80, 40]);
     this.cache['wheat'] = this.drawWheatItem();
@@ -102,7 +105,7 @@ export class ItemAtlas {
     ctx.fillRect(5, 5, 2, 2);
     ctx.fillRect(3, 8, 1, 2);
 
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawSword(mat) {
@@ -130,7 +133,7 @@ export class ItemAtlas {
       ctx.fillRect(6 + i, 10 - i, 1, 1);
     }
 
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawAxe(mat) {
@@ -152,7 +155,7 @@ export class ItemAtlas {
     ctx.fillRect(12, 4, 2, 3);
     ctx.fillRect(8, 6, 2, 2);
 
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawShovel(mat) {
@@ -171,7 +174,7 @@ export class ItemAtlas {
     ctx.fillStyle = this.rgbToHex(...mat.bladeDark);
     ctx.fillRect(11, 3, 3, 3);
 
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawHoe(mat) {
@@ -186,7 +189,7 @@ export class ItemAtlas {
 
     ctx.fillStyle = this.rgbToHex(...mat.bladeDark);
     ctx.fillRect(10, 3, 4, 1);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawStick() {
@@ -199,7 +202,7 @@ export class ItemAtlas {
     for (let i = 0; i < 11; i++) {
       ctx.fillRect(3 + i, 13 - i, 1, 1);
     }
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawCoal() {
@@ -216,7 +219,7 @@ export class ItemAtlas {
     ctx.fillStyle = '#111111';
     ctx.fillRect(4, 9, 3, 3);
     ctx.fillRect(9, 10, 3, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawIngot(light, dark) {
@@ -231,7 +234,7 @@ export class ItemAtlas {
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(4, 6, 6, 1);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawDiamond() {
@@ -247,7 +250,7 @@ export class ItemAtlas {
     ctx.fillStyle = '#1b9b9b';
     ctx.fillRect(5, 10, 6, 2);
     ctx.fillRect(9, 7, 2, 3);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawEmerald() {
@@ -263,7 +266,7 @@ export class ItemAtlas {
     ctx.fillStyle = '#0a7c33';
     ctx.fillRect(5, 11, 6, 2);
     ctx.fillRect(10, 6, 2, 4);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawRedstone() {
@@ -279,7 +282,7 @@ export class ItemAtlas {
 
     ctx.fillStyle = '#7a0505';
     ctx.fillRect(4, 11, 7, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawGlowstoneDust() {
@@ -291,7 +294,7 @@ export class ItemAtlas {
     ctx.fillRect(6, 7, 2, 2);
     ctx.fillStyle = '#b3820a';
     ctx.fillRect(6, 10, 4, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawClayBall() {
@@ -303,7 +306,7 @@ export class ItemAtlas {
     ctx.fillRect(6, 5, 3, 2);
     ctx.fillStyle = '#757a87';
     ctx.fillRect(5, 9, 6, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawBrick() {
@@ -314,7 +317,7 @@ export class ItemAtlas {
     ctx.fillRect(4, 6, 8, 1);
     ctx.fillStyle = '#6b2010';
     ctx.fillRect(3, 10, 10, 1);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawBook() {
@@ -327,7 +330,7 @@ export class ItemAtlas {
     ctx.fillRect(7, 4, 2, 8);
     ctx.fillStyle = '#d4af37';
     ctx.fillRect(3, 7, 10, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawApple() {
@@ -343,7 +346,7 @@ export class ItemAtlas {
     ctx.fillRect(5, 5, 2, 2);
     ctx.fillStyle = '#9e0d0d';
     ctx.fillRect(5, 11, 6, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawBread() {
@@ -358,7 +361,7 @@ export class ItemAtlas {
     ctx.fillRect(5, 6, 1, 3);
     ctx.fillRect(8, 6, 1, 3);
     ctx.fillRect(11, 6, 1, 3);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawMeat(cooked) {
@@ -375,7 +378,7 @@ export class ItemAtlas {
     ctx.fillRect(10, 6, 2, 2);
     ctx.fillStyle = dark;
     ctx.fillRect(5, 10, 6, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawBeef(cooked) {
@@ -389,7 +392,7 @@ export class ItemAtlas {
     ctx.fillStyle = fat;
     ctx.fillRect(4, 6, 2, 2);
     ctx.fillRect(11, 7, 2, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawTorchItem() {
@@ -402,7 +405,7 @@ export class ItemAtlas {
     ctx.fillRect(6, 1, 4, 4);
     ctx.fillStyle = '#ff6600';
     ctx.fillRect(7, 2, 2, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawShears() {
@@ -412,7 +415,7 @@ export class ItemAtlas {
     ctx.fillRect(9, 4, 3, 8);
     ctx.fillStyle = '#888888';
     ctx.fillRect(6, 7, 4, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawArrow() {
@@ -431,7 +434,7 @@ export class ItemAtlas {
     ctx.fillRect(2, 13, 2, 2);
     ctx.fillRect(3, 14, 2, 1);
     ctx.fillRect(1, 12, 1, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawBow() {
@@ -446,7 +449,7 @@ export class ItemAtlas {
     // String
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(12, 3, 1, 10);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
 
   drawLapis() {
@@ -458,7 +461,7 @@ export class ItemAtlas {
     ctx.fillRect(6, 6, 2, 2);
     ctx.fillStyle = '#1a2a7a';
     ctx.fillRect(5, 9, 6, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawRawCopper() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -467,7 +470,7 @@ export class ItemAtlas {
     ctx.fillRect(5, 5, 6, 6);
     ctx.fillStyle = '#9a5a22';
     ctx.fillRect(5, 8, 6, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawWheatItem() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -476,7 +479,7 @@ export class ItemAtlas {
     ctx.fillRect(5, 6, 6, 6);
     ctx.fillStyle = '#8a6d1a';
     ctx.fillRect(6, 10, 4, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawSeeds() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -486,7 +489,7 @@ export class ItemAtlas {
     ctx.fillRect(8, 8, 2, 2);
     ctx.fillStyle = '#a67c3a';
     ctx.fillRect(7, 7, 1, 1);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawMelonSlice() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -496,7 +499,7 @@ export class ItemAtlas {
     ctx.fillRect(5, 6, 6, 4);
     ctx.fillStyle = '#111111';
     ctx.fillRect(6, 7, 1, 1); ctx.fillRect(9, 7, 1, 1); ctx.fillRect(7, 9, 1, 1);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawPrismarineCrystals() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -505,7 +508,7 @@ export class ItemAtlas {
     ctx.fillRect(5, 6, 6, 4);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(7, 5, 2, 1);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawPrismarineShard() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -513,21 +516,21 @@ export class ItemAtlas {
     ctx.fillRect(5, 5, 6, 7);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(6, 6, 2, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawString() {
     const { canvas, ctx } = this.createCanvas(16, 16);
     ctx.fillStyle = '#e8e8e8';
     ctx.fillRect(4, 7, 8, 2);
     ctx.fillRect(6, 5, 4, 6);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawWoolItem() {
     const { canvas, ctx } = this.createCanvas(16, 16);
     ctx.fillStyle = '#eeeeee';
     ctx.fillRect(4, 5, 8, 6);
     ctx.fillRect(5, 4, 6, 8);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawFeather() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -535,7 +538,7 @@ export class ItemAtlas {
     for (let i = 0; i < 10; i++) ctx.fillRect(5 + i, 11 - i, 2, 2);
     ctx.fillStyle = '#d0d0d0';
     for (let i = 0; i < 8; i++) ctx.fillRect(6 + i, 12 - i, 1, 1);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawEgg() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -544,14 +547,14 @@ export class ItemAtlas {
     ctx.fillRect(4, 6, 8, 4);
     ctx.fillStyle = '#d4b896';
     ctx.fillRect(6, 5, 2, 1);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawLeather() {
     const { canvas, ctx } = this.createCanvas(16, 16);
     ctx.fillStyle = '#9a6a3a';
     ctx.fillRect(4, 5, 8, 7);
     ctx.fillRect(5, 4, 6, 8);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawGunpowder() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -560,7 +563,7 @@ export class ItemAtlas {
     ctx.fillRect(6, 5, 4, 6);
     ctx.fillStyle = '#2a2a2a';
     ctx.fillRect(6, 7, 4, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawEnderPearl() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -569,14 +572,14 @@ export class ItemAtlas {
     ctx.fillRect(4, 6, 8, 4);
     ctx.fillStyle = '#0a9a6a';
     ctx.fillRect(5, 8, 6, 2);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawBone() {
     const { canvas, ctx } = this.createCanvas(16, 16);
     ctx.fillStyle = '#f0f0e0';
     for (let i = 0; i < 9; i++) ctx.fillRect(4 + i, 11 - i, 2, 2);
     ctx.fillRect(5, 7, 3, 3); ctx.fillRect(10, 2, 3, 3);
-    return canvas.toDataURL();
+    return this.record(canvas);
   }
   drawSpiderEye() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -587,7 +590,13 @@ export class ItemAtlas {
     ctx.fillRect(6, 7, 2, 2);
     ctx.fillStyle = '#111111';
     ctx.fillRect(6, 7, 1, 1);
-    return canvas.toDataURL();
+    return this.record(canvas);
+  }
+
+  record(canvas){
+    const url=canvas.toDataURL()
+    this.sources.set(url,canvas)
+    return url
   }
 
   getItemIcon(itemId) {

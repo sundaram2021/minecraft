@@ -122,6 +122,10 @@ export const BLOCKS = {
   SEA_LANTERN: 118,
   PRISMARINE: 119,
   OAK_STAIRS: 120,
+  SIGNAL_LAMP: 124,
+  ASTER: 121,
+  SPROUT: 122,
+  YOUNG_WHEAT: 123,
 };
 
 export const WOOL_COLORS = [
@@ -132,6 +136,10 @@ export const WOOL_COLORS = [
 ];
 
 export const BLOCK_DEFS = {
+  [BLOCKS.SIGNAL_LAMP]: {id:124,name:'Signal Lamp',solid:true,transparent:false,luminance:15,hardness:.5,sound:'glass',drops:{id:124,count:1},textures:{all:'signal_lamp'}},
+  [BLOCKS.ASTER]: {id:121,name:'Alpine Aster',solid:false,transparent:true,isPlantOrMesh:true,sound:'grass',hardness:0,drops:{id:121,count:1},textures:{all:'aster'}},
+  [BLOCKS.SPROUT]: {id:122,name:'Sprouting Wheat',solid:false,transparent:true,isPlantOrMesh:true,sound:'grass',hardness:0,drops:{id:'wheat_seeds',count:1},textures:{all:'sprout'}},
+  [BLOCKS.YOUNG_WHEAT]: {id:123,name:'Young Wheat',solid:false,transparent:true,isPlantOrMesh:true,sound:'grass',hardness:0,drops:{id:'wheat_seeds',count:1},textures:{all:'young_wheat'}},
   [BLOCKS.AIR]: { id: BLOCKS.AIR, name: 'Air', solid: false, transparent: true, liquid: false, hardness: 0, drops: null },
   [BLOCKS.GRASS]: { id: BLOCKS.GRASS, name: 'Grass Block', solid: true, transparent: false, sound: 'grass', hardness: 0.6, drops: { id: BLOCKS.DIRT, count: 1 }, tool: 'shovel', textures: { top: 'grass_top', bottom: 'dirt', side: 'grass_side' } },
   [BLOCKS.DIRT]: { id: BLOCKS.DIRT, name: 'Dirt', solid: true, transparent: false, sound: 'dirt', hardness: 0.5, drops: { id: BLOCKS.DIRT, count: 1 }, tool: 'shovel', textures: { all: 'dirt' } },
@@ -161,7 +169,7 @@ export const BLOCK_DEFS = {
   [BLOCKS.CACTUS]: { id: BLOCKS.CACTUS, name: 'Cactus', solid: true, transparent: false, sound: 'grass', hardness: 0.4, drops: { id: BLOCKS.CACTUS, count: 1 }, textures: { top: 'cactus_top', bottom: 'cactus_bottom', side: 'cactus_side' } },
   [BLOCKS.POPPY]: { id: BLOCKS.POPPY, name: 'Poppy', solid: false, transparent: true, isPlantOrMesh: true, sound: 'grass', hardness: 0.0, drops: { id: BLOCKS.POPPY, count: 1 }, textures: { all: 'poppy' } },
   [BLOCKS.DANDELION]: { id: BLOCKS.DANDELION, name: 'Dandelion', solid: false, transparent: true, isPlantOrMesh: true, sound: 'grass', hardness: 0.0, drops: { id: BLOCKS.DANDELION, count: 1 }, textures: { all: 'dandelion' } },
-  [BLOCKS.TALL_GRASS]: { id: BLOCKS.TALL_GRASS, name: 'Tall Grass', solid: false, transparent: true, isPlantOrMesh: true, sound: 'grass', hardness: 0.0, drops: null, textures: { all: 'tall_grass' } },
+  [BLOCKS.TALL_GRASS]: { id: BLOCKS.TALL_GRASS, name: 'Tall Grass', solid: false, transparent: true, isPlantOrMesh: true, sound: 'grass', hardness: 0.0, drops: {id:"wheat_seeds",count:1,chance:0.4}, textures: { all: 'tall_grass' } },
   [BLOCKS.RED_MUSHROOM]: { id: BLOCKS.RED_MUSHROOM, name: 'Red Mushroom', solid: false, transparent: true, isPlantOrMesh: true, sound: 'grass', hardness: 0.0, drops: { id: BLOCKS.RED_MUSHROOM, count: 1 }, textures: { all: 'red_mushroom' } },
   [BLOCKS.BROWN_MUSHROOM]: { id: BLOCKS.BROWN_MUSHROOM, name: 'Brown Mushroom', solid: false, transparent: true, isPlantOrMesh: true, sound: 'grass', hardness: 0.0, drops: { id: BLOCKS.BROWN_MUSHROOM, count: 1 }, textures: { all: 'brown_mushroom' } },
   [BLOCKS.BIRCH_LOG]: { id: BLOCKS.BIRCH_LOG, name: 'Birch Log', solid: true, transparent: false, sound: 'wood', hardness: 2.0, drops: { id: BLOCKS.BIRCH_LOG, count: 1 }, tool: 'axe', textures: { top: 'birch_log_top', bottom: 'birch_log_top', side: 'birch_log_side' } },
@@ -224,9 +232,9 @@ export const BLOCK_DEFS = {
   [BLOCKS.SMOOTH_STONE]: { id: BLOCKS.SMOOTH_STONE, name: 'Smooth Stone', solid: true, transparent: false, sound: 'stone', hardness: 2.0, drops: { id: BLOCKS.SMOOTH_STONE, count: 1 }, tool: 'pickaxe', textures: { all: 'smooth_stone' } },
   [BLOCKS.FARMLAND]: { id: BLOCKS.FARMLAND, name: 'Farmland', solid: true, transparent: false, sound: 'dirt', hardness: 0.6, drops: { id: BLOCKS.DIRT, count: 1 }, textures: { top: 'farmland_top', bottom: 'dirt', side: 'farmland_side' } },
   [BLOCKS.WHEAT]: { id: BLOCKS.WHEAT, name: 'Wheat Crops', solid: false, transparent: true, isPlantOrMesh: true, sound: 'grass', hardness: 0.0, drops: { id: 'wheat', count: 1 }, textures: { all: 'wheat_stage_7' } },
-  [BLOCKS.OAK_SLAB]: { id: BLOCKS.OAK_SLAB, name: 'Oak Slab', solid: true, transparent: false, sound: 'wood', hardness: 2.0, drops: { id: BLOCKS.OAK_SLAB, count: 1 }, tool: 'axe', textures: { top: 'oak_planks', bottom: 'oak_planks', side: 'oak_planks' } },
-  [BLOCKS.STONE_SLAB]: { id: BLOCKS.STONE_SLAB, name: 'Stone Slab', solid: true, transparent: false, sound: 'stone', hardness: 2.0, drops: { id: BLOCKS.STONE_SLAB, count: 1 }, tool: 'pickaxe', textures: { top: 'stone', bottom: 'stone', side: 'stone' } },
-  [BLOCKS.COBBLESTONE_SLAB]: { id: BLOCKS.COBBLESTONE_SLAB, name: 'Cobblestone Slab', solid: true, transparent: false, sound: 'stone', hardness: 2.0, drops: { id: BLOCKS.COBBLESTONE_SLAB, count: 1 }, tool: 'pickaxe', textures: { all: 'cobblestone' } },
+  [BLOCKS.OAK_SLAB]: { id: BLOCKS.OAK_SLAB, name: 'Oak Slab', solid: true, transparent: true, sound: 'wood', hardness: 2.0, drops: { id: BLOCKS.OAK_SLAB, count: 1 }, tool: 'axe', textures: { top: 'oak_planks', bottom: 'oak_planks', side: 'oak_planks' } },
+  [BLOCKS.STONE_SLAB]: { id: BLOCKS.STONE_SLAB, name: 'Stone Slab', solid: true, transparent: true, sound: 'stone', hardness: 2.0, drops: { id: BLOCKS.STONE_SLAB, count: 1 }, tool: 'pickaxe', textures: { top: 'stone', bottom: 'stone', side: 'stone' } },
+  [BLOCKS.COBBLESTONE_SLAB]: { id: BLOCKS.COBBLESTONE_SLAB, name: 'Cobblestone Slab', solid: true, transparent: true, sound: 'stone', hardness: 2.0, drops: { id: BLOCKS.COBBLESTONE_SLAB, count: 1 }, tool: 'pickaxe', textures: { all: 'cobblestone' } },
   [BLOCKS.OAK_FENCE]: { id: BLOCKS.OAK_FENCE, name: 'Oak Fence', solid: true, transparent: true, sound: 'wood', hardness: 2.0, drops: { id: BLOCKS.OAK_FENCE, count: 1 }, tool: 'axe', textures: { all: 'oak_planks' } },
   [BLOCKS.IRON_BARS]: { id: BLOCKS.IRON_BARS, name: 'Iron Bars', solid: false, transparent: true, sound: 'stone', hardness: 5.0, drops: { id: BLOCKS.IRON_BARS, count: 1 }, tool: 'pickaxe', textures: { all: 'iron_bars' } },
   [BLOCKS.JUNGLE_LOG]: { id: BLOCKS.JUNGLE_LOG, name: 'Jungle Log', solid: true, transparent: false, sound: 'wood', hardness: 2.0, drops: { id: BLOCKS.JUNGLE_LOG, count: 1 }, tool: 'axe', textures: { top: 'jungle_log_top', bottom: 'jungle_log_top', side: 'jungle_log_side' } },
@@ -253,7 +261,7 @@ export const BLOCK_DEFS = {
   [BLOCKS.CHISELED_SANDSTONE]: { id: BLOCKS.CHISELED_SANDSTONE, name: 'Chiseled Sandstone', solid: true, transparent: false, sound: 'stone', hardness: 0.8, drops: { id: BLOCKS.CHISELED_SANDSTONE, count: 1 }, tool: 'pickaxe', textures: { top: 'chiseled_sandstone_top', bottom: 'sandstone_bottom', side: 'chiseled_sandstone_side' } },
   [BLOCKS.SEA_LANTERN]: { id: BLOCKS.SEA_LANTERN, name: 'Sea Lantern', solid: true, transparent: false, sound: 'glass', hardness: 0.3, luminance: 15, drops: { id: 'prismarine_crystals', count: 2 }, textures: { all: 'sea_lantern' } },
   [BLOCKS.PRISMARINE]: { id: BLOCKS.PRISMARINE, name: 'Prismarine', solid: true, transparent: false, sound: 'stone', hardness: 1.5, drops: { id: BLOCKS.PRISMARINE, count: 1 }, tool: 'pickaxe', textures: { all: 'prismarine' } },
-  [BLOCKS.OAK_STAIRS]: { id: BLOCKS.OAK_STAIRS, name: 'Oak Stairs', solid: true, transparent: false, sound: 'wood', hardness: 2.0, drops: { id: BLOCKS.OAK_STAIRS, count: 1 }, tool: 'axe', textures: { all: 'oak_planks' } },
+  [BLOCKS.OAK_STAIRS]: { id: BLOCKS.OAK_STAIRS, name: 'Oak Stairs', solid: true, transparent: true, sound: 'wood', hardness: 2.0, drops: { id: BLOCKS.OAK_STAIRS, count: 1 }, tool: 'axe', textures: { all: 'oak_planks' } },
 };
 
 export function getBlockDef(id) {

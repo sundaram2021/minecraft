@@ -71,7 +71,7 @@ export class Cow extends Mob {
     this.hornMat.color.setHex(0xa8a8a8);
   }
 
-  update(dt, playerPos) {
+  update(dt, _playerPos) {
     this.stateTimer -= dt;
     if (this.stateTimer <= 0) {
       this.stateTimer = 3 + Math.random() * 4;

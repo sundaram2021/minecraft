@@ -1,3 +1,4 @@
+import { hash, valleyHeight, decorateValley } from './Valley.js';
 import { BLOCKS } from './Blocks.js';
 import { BIOMES } from './BiomeGenerator.js';
 
@@ -10,8 +11,7 @@ export class WorldGen {
     this.biomeGen = biomeGen;
   }
 
-  getHeight(x, z) {
-    const biomeData = this.biomeGen.getBiomeData(x, z);
+  getHeight(x, z, biomeData=this.biomeGen.getBiomeData(x, z)) {
     const baseH = biomeData.baseHeight;
     const variation = biomeData.heightVariation;
 
@@ -35,10 +35,12 @@ export class WorldGen {
       height += Math.floor(strata * 4);
     }
 
-    return Math.max(4, Math.min(WORLD_HEIGHT - 10, height));
+    return Math.max(4, Math.min(WORLD_HEIGHT - 10, valleyHeight(x,z,height,this.noise)));
   }
 
   generateChunkData(chunkX, chunkZ, blocks) {
+    let state = Math.floor(hash(chunkX,chunkZ)*4294967296);
+    this.random = () => ((state = (Math.imul(state,1664525)+1013904223) >>> 0) / 4294967296);
     const startX = chunkX * 16;
     const startZ = chunkZ * 16;
 
@@ -50,12 +52,15 @@ export class WorldGen {
         const wx = startX + lx;
         const wz = startZ + lz;
         const idx2D = lz * 16 + lx;
-        const h = this.getHeight(wx, wz);
-        heightMap[idx2D] = h;
+
         biomeMap[idx2D] = this.biomeGen.getBiomeData(wx, wz);
         const biome = biomeMap[idx2D];
 
-        for (let y = 0; y < WORLD_HEIGHT; y++) {
+        const h = this.getHeight(wx,wz,biome);
+        heightMap[idx2D] = h;
+        const ravine = Math.abs(this.noise.noise2D(wx*.015,wz*.015)) < .03 && this.noise.noise2D(wx*.02+500,wz*.02+500)>.3;
+        const valley = Math.hypot(wx,wz)<=70;
+        for (let y = 0; y <= Math.max(h,SEA_LEVEL); y++) {
           const idx3D = y * 256 + lz * 16 + lx;
 
           if (y === 0 || y === 1) {
@@ -89,35 +94,15 @@ export class WorldGen {
               continue;
             }
             // Ravine cheese
-            const ravineNoise = this.noise.noise2D(wx * 0.015, wz * 0.015);
-            const ravineY = this.noise.noise2D(wx * 0.02 + 500, wz * 0.02 + 500);
-            if (Math.abs(ravineNoise) < 0.03 && ravineY > 0.3 && y > 10 && y < h - 2) {
-              if (Math.abs(y - (h * 0.6)) < 8) {
-                blocks[idx3D] = BLOCKS.AIR;
-                continue;
-              }
-            }
+            if (ravine && y > 10 && y < h - 2 && Math.abs(y-h*.6)<8) continue;
           }
-
-          // AAA Lake carving: small inland lakes (6% of plains/swamp/forest)
-          const lakeCenterX = this.noise.noise2D(wx*0.018, wz*0.018);
-          const lakeCenterZ = this.noise.noise2D((wx+2000)*0.018, (wz+2000)*0.018);
-          const isLakeBasin = (Math.abs(lakeCenterX) < 0.08 && Math.abs(lakeCenterZ) < 0.08 && (biome.type===BIOMES.PLAINS || biome.type===BIOMES.FOREST || biome.type===BIOMES.SWAMP || biome.type===BIOMES.TAIGA) && h > SEA_LEVEL+2 && h < 78);
-          if(isLakeBasin){
-            const lakeRadius = 4 + Math.abs(this.noise.noise2D(wx*0.09,wz*0.09))*3;
-            const distLake = Math.sqrt((wx%16-8)**2 + (wz%16-8)**2);
-            // approximate bowl by checking distance to lake center hashed via chunk
-            const lakeHash = Math.abs((chunkX*31 + chunkZ*17)%7)===1;
-            if(lakeHash && distLake < lakeRadius && y <= h && y >= h-3){
-              if(y===h) blocks[idx3D]=BLOCKS.SAND;
-              else if(y<=h-1 && y>=h-2) blocks[idx3D]=BLOCKS.CLAY;
-              else blocks[idx3D]=BLOCKS.SAND;
-              if(y===h-1 || y===h) {
-                // water surface one block above
-                const aboveIdx=(h+1)*256+lz*16+lx;
-                if(h+1<WORLD_HEIGHT) blocks[aboveIdx]=BLOCKS.WATER;
-              }
-            }
+          if(valley && y===h){
+            blocks[idx3D]=h>85?BLOCKS.SNOW_BLOCK:h>81?BLOCKS.STONE:h<64?BLOCKS.SAND:BLOCKS.GRASS;
+            continue;
+          }
+          if(valley && y>=h-4){
+            blocks[idx3D]=h>80?BLOCKS.STONE:h<64?BLOCKS.SANDSTONE:BLOCKS.DIRT;
+            continue;
           }
 
           if (y === h) {
@@ -156,7 +141,8 @@ export class WorldGen {
     }
 
     this.decorateChunk(chunkX, chunkZ, blocks, heightMap, biomeMap);
-    this.generateStructures(chunkX, chunkZ, blocks, heightMap, biomeMap);
+    if (Math.hypot(startX+8,startZ+8)>78) this.generateStructures(chunkX, chunkZ, blocks, heightMap, biomeMap);
+    if (Math.hypot(startX+8,startZ+8)<86) decorateValley(this,chunkX,chunkZ,blocks);
   }
 
   getOreOrStone(wx, y, wz, biomeType) {
@@ -218,7 +204,7 @@ export class WorldGen {
         const idx2D = lz * 16 + lx;
         const h = heightMap[idx2D];
         const biome = biomeMap[idx2D];
-        if (h <= SEA_LEVEL) continue;
+        if (h <= SEA_LEVEL || Math.hypot(wx,wz)<=70) continue;
         const groundBlock = blocks[h * 256 + lz * 16 + lx];
         const isGrass = groundBlock === BLOCKS.GRASS || groundBlock === BLOCKS.SNOW_GRASS;
         const isSand = groundBlock === BLOCKS.SAND;
@@ -230,7 +216,7 @@ export class WorldGen {
           else if (biome.type === BIOMES.TAIGA || biome.type === BIOMES.SNOWY_TUNDRA) this.growSpruceTree(blocks, lx, h + 1, lz);
           else if (biome.type === BIOMES.SAVANNA) this.growAcaciaTree(blocks, lx, h + 1, lz);
           else if (biome.type === BIOMES.JUNGLE) this.growJungleTree(blocks, lx, h + 1, lz);
-          else if (biome.type === BIOMES.DARK_FOREST) { if (Math.random()<0.6) this.growDarkOakTree(blocks,lx,h+1,lz); else this.growOakTree(blocks,lx,h+1,lz); }
+          else if (biome.type === BIOMES.DARK_FOREST) { if (this.random()<0.6) this.growDarkOakTree(blocks,lx,h+1,lz); else this.growOakTree(blocks,lx,h+1,lz); }
           else if (biome.type === BIOMES.SWAMP) this.growSwampTree(blocks, lx, h+1, lz);
           else this.growOakTree(blocks, lx, h + 1, lz);
           continue;
@@ -259,14 +245,14 @@ export class WorldGen {
           }
           // Pumpkin patch rare
           if (this.noise.noise2D(wx*0.33, wz*0.33) > 0.88 && h+1 < WORLD_HEIGHT) {
-            if (Math.random()<0.015) blocks[(h+1)*256+lz*16+lx]=BLOCKS.PUMPKIN;
+            if (this.random()<0.015) blocks[(h+1)*256+lz*16+lx]=BLOCKS.PUMPKIN;
           }
         }
-        // Sugarcane near water? placed as cactus alternative near ocean
+        // Low undergrowth in humid biomes
         if (biome.type === BIOMES.SWAMP || biome.type === BIOMES.JUNGLE) {
           if (groundBlock===BLOCKS.GRASS && this.noise.noise2D(wx*0.9, wz*0.9)>0.82) {
             if (h+1<WORLD_HEIGHT && blocks[(h+1)*256+lz*16+lx]===BLOCKS.AIR) {
-              // place small jungle bush leaf
+              blocks[(h+1)*256+lz*16+lx]=BLOCKS.JUNGLE_LEAVES;
             }
           }
         }
@@ -276,8 +262,8 @@ export class WorldGen {
 
   generateStructures(chunkX, chunkZ, blocks, heightMap, biomeMap) {
     // Simple village house placement: every ~ 8 chunks, attempt house
-    const wx0 = chunkX * 16 + 8;
-    const wz0 = chunkZ * 16 + 8;
+
+
     const hash = Math.abs((chunkX*73856093) ^ (chunkZ*19349663)) % 100;
     if (hash < 4) { // 4% of chunks have structure
       const idx = 8*16+8;
@@ -317,7 +303,7 @@ export class WorldGen {
         if(dx===-2||dx===2||dz===-2||dz===2){
           const tx=lx+dx, tz=lz+dz;
           if(tx>=0&&tx<16&&tz>=0&&tz<16){
-            if(y===1 && dx===0 && dz===2) continue; // door
+            if(y<=2 && dx===0 && dz===2) continue; // door
             if(y===2 && (dx===2||dx===-2) && dz===0) {
               blocks[(baseY+y)*256+tz*16+tx]=BLOCKS.GLASS;
             } else {
@@ -368,7 +354,7 @@ export class WorldGen {
     for (let dy = 0; dy <= 3; dy++) {
       const radius = dy >= 2 ? 1 : 2;
       for (let ox = -radius; ox <= radius; ox++) for (let oz = -radius; oz <= radius; oz++) {
-        if (Math.abs(ox) === radius && Math.abs(oz) === radius && (dy === 3 || Math.random() < 0.3)) continue;
+        if (Math.abs(ox) === radius && Math.abs(oz) === radius && (dy === 3 || this.random() < 0.3)) continue;
         const tx = lx + ox, tz = lz + oz, ty = leafStart + dy;
         if (tx >= 0 && tx < 16 && tz >= 0 && tz < 16 && ty < WORLD_HEIGHT) {
           const idx = ty * 256 + tz * 16 + tx;
@@ -422,7 +408,7 @@ export class WorldGen {
     for(let dy=0; dy<=4; dy++){
       const r = dy<2?2: dy===2?2:1;
       for(let ox=-r; ox<=r; ox++) for(let oz=-r; oz<=r; oz++){
-        if(Math.abs(ox)===r && Math.abs(oz)===r && Math.random()<0.4) continue;
+        if(Math.abs(ox)===r && Math.abs(oz)===r && this.random()<0.4) continue;
         const tx=lx+ox, tz=lz+oz, ty=leafStart+dy;
         if(tx>=0&&tx<16&&tz>=0&&tz<16&&ty<WORLD_HEIGHT){
           const idx=ty*256+tz*16+tx;
@@ -431,7 +417,7 @@ export class WorldGen {
       }
     }
     // vines hanging
-    if(Math.random()<0.5 && baseTreeY+trunkHeight+1<WORLD_HEIGHT) {
+    if(this.random()<0.5 && baseTreeY+trunkHeight+1<WORLD_HEIGHT) {
       blocks[(baseTreeY+trunkHeight)*256+lz*16+lx]=BLOCKS.JUNGLE_LEAVES;
     }
   }
@@ -494,7 +480,7 @@ export class WorldGen {
     }
     // vines
     for(let i=0;i<2;i++){
-      const vx=lx+ (Math.random()<0.5?1:-1);
+      const vx=lx+ (this.random()<0.5?1:-1);
       const vz=lz;
       if(vx>=0&&vx<16&&vz>=0&&vz<16&&leafStart<WORLD_HEIGHT){
         if(blocks[leafStart*256+vz*16+vx]===BLOCKS.AIR) blocks[leafStart*256+vz*16+vx]=BLOCKS.OAK_LEAVES;

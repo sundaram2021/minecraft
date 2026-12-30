@@ -1,6 +1,3 @@
-// Next-Gen Procedural AAA Web Audio API Sound Synthesizer for Minecraft SFX & Music
-// Engineered to authentically match real Minecraft acoustics, footsteps, mobs, tool whooshes, and C418 soundtrack.
-
 export class SoundSynthesizer {
   constructor() {
     this.ctx = null;
@@ -14,7 +11,7 @@ export class SoundSynthesizer {
     this.muted = false;
     this.actionEnabled = true;
     this.ambientEnabled = true;
-    this.musicPlaying = false;
+    this.buffers=new Map();
     this.masterVolume = 0.55;
     this.sfxVolume = 0.45;
     this.musicVolume = 0.25;
@@ -35,7 +32,7 @@ export class SoundSynthesizer {
   }
 
   init() {
-    if (this.ctx) return;
+    if (this.ctx||typeof window==='undefined') return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
@@ -54,10 +51,10 @@ export class SoundSynthesizer {
 
       // SFX Bus
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.sfxVolume;
+      this.sfxGain.gain.value = this.actionEnabled?this.sfxVolume:0;
       this.sfxGain.connect(this.masterGain);
 
-      // Ambient music is intentionally disabled; only action sounds are used.
+      // Environmental sound bus.
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = 0;
       this.musicGain.connect(this.masterGain);
@@ -65,7 +62,7 @@ export class SoundSynthesizer {
       // Algorithmic Reverb Impulse for spatial depth
       this.initReverb();
 
-      // No ambient soundtrack: gameplay feedback stays action-only.
+
     } catch (e) {
       console.warn('Web Audio API not supported or blocked', e);
     }
@@ -109,6 +106,8 @@ export class SoundSynthesizer {
   // Seeded/filtered noise generator for granular acoustic realism
   createNoiseBuffer(duration = 0.15, type = 'pink') {
     if (!this.ctx) return null;
+    const key=type+duration;
+    if(this.buffers.has(key))return this.buffers.get(key)
     const bufferSize = Math.floor(this.ctx.sampleRate * duration);
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -127,7 +126,7 @@ export class SoundSynthesizer {
         data[i] = b0 * 2.8;
       }
     }
-    return buffer;
+    this.buffers.set(key,buffer);return buffer;
   }
 
   // --- AAA FOOTSTEP SYSTEM WITH MULTI-LAYER VARIATIONS ---
@@ -350,7 +349,7 @@ export class SoundSynthesizer {
   }
 
   // --- BLOCK PLACE SOLID CLUNK ---
-  playBlockPlace(material = 'stone') {
+  playBlockPlace(_material = 'stone') {
     this.ensureContext();
     if (!this.ctx || this.muted) return;
 
@@ -697,109 +696,21 @@ export class SoundSynthesizer {
   }
 
   // --- C418-STYLE GENERATIVE AMBIENT SOUNDTRACK ---
-  // Synthesizes soothing, iconic piano notes and warm Rhodes chords
-  startC418Soundtrack() {
-    if (this.musicPlaying || !this.ctx) return;
-    this.musicPlaying = true;
-
-    // C418 style melodic motifs in F# / D / G Major pentatonic
-    const notes = [
-      293.66, // D4
-      329.63, // E4
-      369.99, // F#4
-      440.00, // A4
-      493.88, // B4
-      587.33, // D5
-      659.25, // E5
-      739.99, // F#5
-    ];
-
-    const chords = [
-      [146.83, 220.00, 293.66, 369.99], // D Major 7
-      [164.81, 246.94, 329.63, 392.00], // E Minor 7
-      [196.00, 293.66, 369.99, 440.00], // G Major 7
-      [220.00, 293.66, 369.99, 493.88], // A Sus / Bm
-    ];
-
-    let chordStep = 0;
-
-    const playAmbientPhrase = () => {
-      if (!this.musicPlaying || !this.ctx) return;
-
-      const t = this.ctx.currentTime;
-      const currentChord = chords[chordStep % chords.length];
-      chordStep++;
-
-      // 1. Play Warm Pad Chord
-      currentChord.forEach((freq, idx) => {
-        const osc = this.ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, t);
-
-        const padGain = this.ctx.createGain();
-        padGain.connect(this.musicGain);
-
-        const stagger = idx * 0.12;
-        padGain.gain.setValueAtTime(0, t + stagger);
-        padGain.gain.linearRampToValueAtTime(0.045, t + stagger + 1.8);
-        padGain.gain.exponentialRampToValueAtTime(0.001, t + stagger + 8.0);
-
-        osc.connect(padGain);
-        osc.start(t + stagger);
-        osc.stop(t + stagger + 8.0);
-      });
-
-      // 2. Play Delicately Spaced Piano Melody Notes
-      const melodyCount = 3 + Math.floor(Math.random() * 3);
-      for (let m = 0; m < melodyCount; m++) {
-        const noteDelay = 1.0 + m * (1.2 + Math.random() * 0.6);
-        const pitch = notes[Math.floor(Math.random() * notes.length)];
-        this.playPianoNote(pitch, t + noteDelay);
-      }
-
-      // Next phrase every 12 to 18 seconds (mimicking Minecraft's peaceful quiet moments)
-      setTimeout(playAmbientPhrase, 12000 + Math.random() * 6000);
-    };
-
-    setTimeout(playAmbientPhrase, 2500);
-  }
-
-  // Realistic synthesized acoustic piano note (Hammer strike + fundamental + harmonic overtones)
-  playPianoNote(freq, time) {
-    if (!this.ctx) return;
-
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    const osc3 = this.ctx.createOscillator();
-
-    osc1.type = 'triangle'; // Warm fundamental
-    osc1.frequency.setValueAtTime(freq, time);
-
-    osc2.type = 'sine'; // 2nd harmonic
-    osc2.frequency.setValueAtTime(freq * 2, time);
-
-    osc3.type = 'sine'; // 3rd harmonic bell chime
-    osc3.frequency.setValueAtTime(freq * 3, time);
-
-    const gain = this.ctx.createGain();
-    gain.connect(this.musicGain);
-
-    // Piano envelope: immediate percussive attack + long singing exponential decay
-    gain.gain.setValueAtTime(0, time);
-    gain.gain.linearRampToValueAtTime(0.07, time + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 4.5);
-
-    osc1.connect(gain);
-    osc2.connect(gain);
-    osc3.connect(gain);
-
-    osc1.start(time);
-    osc2.start(time);
-    osc3.start(time);
-
-    osc1.stop(time + 4.5);
-    osc2.stop(time + 4.5);
-    osc3.stop(time + 4.5);
+  // Crossfade filtered wind, river wash and rain using a single looping buffer.
+  ambience({water=false,rain=false,quiet=false}={}){
+    if(!this.ctx)return;
+    if(!this.air){
+      const noise=this.ctx.createBufferSource();
+      noise.buffer=this.createNoiseBuffer(3,'pink');
+      noise.loop=true;
+      this.air=this.ctx.createBiquadFilter();
+      this.air.type='lowpass';
+      noise.connect(this.air).connect(this.musicGain);
+      noise.start();
+    }
+    const time=this.ctx.currentTime;
+    this.air.frequency.setTargetAtTime(rain?3800:water?1450:480+Math.sin(time*.6)*125,time,.45);
+    this.musicGain.gain.setTargetAtTime(!this.ambientEnabled||quiet?0:this.musicVolume*(rain?.82:water?.64:.26),time,.3);
   }
 
   playClick() {
@@ -822,14 +733,14 @@ export class SoundSynthesizer {
 
   persistSettings() {
     if (typeof window === 'undefined') return;
-    window.localStorage.setItem('minecraft-audio-settings', JSON.stringify({
+    try{window.localStorage.setItem('minecraft-audio-settings', JSON.stringify({
       muted: this.muted,
       actionEnabled: this.actionEnabled,
       ambientEnabled: this.ambientEnabled,
       masterVolume: this.masterVolume,
       sfxVolume: this.sfxVolume,
       musicVolume: this.musicVolume,
-    }));
+    }));}catch{}
   }
 
   setActionEnabled(enabled) {

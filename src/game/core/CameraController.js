@@ -32,21 +32,31 @@ export class CameraController {
     this.camera.quaternion.setFromEuler(this.euler);
   }
 
-  // AAA Update: head bob with landing spring, sprint FOV warp, crouch lerp, hurt roll, underwater
+  // Update: head bob with landing spring, sprint FOV warp, crouch lerp, hurt roll, underwater
   update(dt, playerPhysics, isSprinting, inWater) {
     const eyePos = playerPhysics.getEyePosition();
 
-    // AAA Head bobbing: sprint vs walk vs swim uses different frequencies + vertical spring on landing
+    // Head bobbing: sprint vs walk vs swim uses different frequencies + vertical spring on landing
     let bobY = 0;
     let bobX = 0;
     let bobRoll = 0;
-    const speed = Math.sqrt(playerPhysics.velocity.x * playerPhysics.velocity.x + playerPhysics.velocity.z * playerPhysics.velocity.z);
+    const speed = Math.sqrt(
+      playerPhysics.velocity.x * playerPhysics.velocity.x +
+        playerPhysics.velocity.z * playerPhysics.velocity.z,
+    );
     const isMoving = speed > 0.6;
 
     if (this.enableBobbing && isMoving) {
       if (playerPhysics.onGround) {
-        this.bobTimer += dt * (isSprinting ? 18.5 : playerPhysics.isSneaking ? 7.5 : playerPhysics.inWater ? 9.0 : 11.2);
-        const amp = playerPhysics.inWater ? 0.04 : isSprinting ? 0.085 : playerPhysics.isSneaking ? 0.025 : 0.055;
+        this.bobTimer +=
+          dt * (isSprinting ? 18.5 : playerPhysics.isSneaking ? 7.5 : playerPhysics.inWater ? 9.0 : 11.2);
+        const amp = playerPhysics.inWater
+          ? 0.04
+          : isSprinting
+            ? 0.085
+            : playerPhysics.isSneaking
+              ? 0.025
+              : 0.055;
         bobY = Math.sin(this.bobTimer) * amp;
         bobX = Math.cos(this.bobTimer * 0.5) * (amp * 0.62);
         bobRoll = Math.sin(this.bobTimer * 0.5) * (isSprinting ? 0.012 : 0.007);
@@ -65,27 +75,17 @@ export class CameraController {
       this.landingSpring = Math.min(0.26, Math.abs(playerPhysics._landVelocity || 0) * 0.028);
       playerPhysics._justLanded = false;
     }
-    this.landingSpring *= Math.pow(0.14, dt*14);
+    this.landingSpring *= Math.pow(0.14, dt * 14);
     bobY -= this.landingSpring;
 
-    // Crouch camera lerp - smooth 90ms
-    this.crouchLerp = this.crouchLerp || 0;
-    const targetCrouch = playerPhysics.isSneaking ? 1 : 0;
-    this.crouchLerp += (targetCrouch - this.crouchLerp) * Math.min(1, dt*14);
-    const crouchDrop = this.crouchLerp * 0.28;
-
-    this.camera.position.set(
-      eyePos.x + bobX,
-      eyePos.y + bobY - crouchDrop,
-      eyePos.z
-    );
+    this.camera.position.set(eyePos.x + bobX, eyePos.y + bobY, eyePos.z);
     // synchronize camera orientation with yaw, pitch, and bobRoll
     this.euler.x = this.pitch;
     this.euler.y = this.yaw;
     this.euler.z = bobRoll;
     this.camera.quaternion.setFromEuler(this.euler);
 
-    // AAA Dynamic FOV: sprint warp 82°, sneaking 70°, water 62°, flying 85°
+    // Dynamic FOV: sprint warp 82°, sneaking 70°, water 62°, flying 85°
     let targetFov = this.baseFov;
     if (isSprinting) targetFov = 82;
     else if (playerPhysics.isSneaking) targetFov = 71;
@@ -93,7 +93,7 @@ export class CameraController {
     if (inWater || playerPhysics.headInWater) targetFov -= 9;
     if (playerPhysics.onSoulSand) targetFov -= 3;
 
-    this.currentFov += (targetFov - this.currentFov) * Math.min(1, dt * (isSprinting? 8 : 10));
+    this.currentFov += (targetFov - this.currentFov) * Math.min(1, dt * (isSprinting ? 8 : 10));
     this.camera.fov = this.currentFov;
     this.camera.updateProjectionMatrix();
   }

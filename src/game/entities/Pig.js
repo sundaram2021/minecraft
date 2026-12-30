@@ -66,7 +66,7 @@ export class Pig extends Mob {
     this.snoutMat.color.setHex(0xffffff);
   }
 
-  update(dt, playerPos) {
+  update(dt, _playerPos) {
     this.stateTimer -= dt;
     if (this.stateTimer <= 0) {
       this.stateTimer = 2 + Math.random() * 4;

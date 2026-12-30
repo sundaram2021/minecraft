@@ -1,7 +1,5 @@
-import * as THREE from 'three';
 import { Mob } from './Mob.js';
 import { sound } from '../audio/SoundSynthesizer.js';
-import { MobTextures } from './MobTextures.js';
 
 export class Zombie extends Mob {
   constructor(scene, chunkManager, x, y, z) {
@@ -15,53 +13,35 @@ export class Zombie extends Mob {
   }
 
   buildMesh() {
-    this.skinTex = MobTextures.getZombieFace();
-    this.shirtTex = MobTextures.getZombieShirt();
-    this.pantsTex = MobTextures.getZombiePants();
-
-    this.skinMat = new THREE.MeshLambertMaterial({ map: this.skinTex });
-    this.shirtMat = new THREE.MeshLambertMaterial({ map: this.shirtTex });
-    this.pantsMat = new THREE.MeshLambertMaterial({ map: this.pantsTex });
-    this.materials.push(this.skinMat, this.shirtMat, this.pantsMat);
-
-    // Head
-    const headMats = [
-      this.skinMat, this.skinMat, this.skinMat, this.skinMat, this.skinMat, this.skinMat
-    ];
-    this.head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), headMats);
-    this.head.position.set(0, 1.6, 0);
-    this.group.add(this.head);
-
-    // Body (Shirt)
-    this.body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.3), this.shirtMat);
-    this.body.position.set(0, 1.0, 0);
-    this.group.add(this.body);
-
-    // Arms (Held straight out forward in classic Minecraft zombie pose)
-    const armGeo = new THREE.BoxGeometry(0.2, 0.2, 0.65);
-    this.armL = new THREE.Mesh(armGeo, this.skinMat);
-    this.armL.position.set(-0.38, 1.25, -0.3);
-    this.group.add(this.armL);
-
-    this.armR = new THREE.Mesh(armGeo, this.skinMat);
-    this.armR.position.set(0.38, 1.25, -0.3);
-    this.group.add(this.armR);
-
-    // Legs
-    const legGeo = new THREE.BoxGeometry(0.24, 0.7, 0.24);
-    this.legL = new THREE.Mesh(legGeo, this.pantsMat);
-    this.legL.position.set(-0.15, 0.35, 0);
-    this.group.add(this.legL);
-
-    this.legR = new THREE.Mesh(legGeo, this.pantsMat);
-    this.legR.position.set(0.15, 0.35, 0);
-    this.group.add(this.legR);
+    this.bark = this.createColorMaterial(0x725139);
+    this.moss = this.createColorMaterial(0x719148);
+    const glow = this.createColorMaterial(0xffbc53);
+    this.body = this.part(this.group, this.bark, 0.83, 0.85, 0.54, 0, 0.88, 0);
+    this.head = this.part(this.group, this.moss, 0.74, 0.53, 0.62, 0, 1.52, -0.07);
+    this.part(this.head, this.bark, 0.6, 0.36, 0.13, 0, -0.1, -0.31);
+    this.part(this.body, this.moss, 0.95, 0.27, 0.63, 0, 0.33, 0.02);
+    for (const side of [-1, 1]) {
+      this.part(this.head, glow, 0.112, 0.12, 0.07, side * 0.14, -0.06, -0.38);
+      this.part(this.head, this.bark, 0.12, 0.5, 0.15, side * 0.28, 0.43, 0);
+      this.part(this.head, this.moss, 0.33, 0.19, 0.32, side * 0.37, 0.64, 0);
+      this[side < 0 ? 'legL' : 'legR'] = this.part(
+        this.group,
+        this.bark,
+        0.29,
+        0.56,
+        0.35,
+        side * 0.22,
+        0.28,
+        0,
+      );
+      const arm = this.part(this.group, this.bark, 0.25, 0.73, 0.35, side * 0.57, 0.83, -0.06);
+      this.part(arm, this.moss, 0.34, 0.33, 0.47, 0, 0.35, 0);
+      this[side < 0 ? 'armL' : 'armR'] = arm;
+    }
   }
-
   restoreOriginalColors() {
-    this.skinMat.color.setHex(0xffffff);
-    this.shirtMat.color.setHex(0xffffff);
-    this.pantsMat.color.setHex(0xffffff);
+    this.bark.color.setHex(0x725139);
+    this.moss.color.setHex(0x719148);
   }
 
   update(dt, playerPos, playerEntity) {
@@ -88,7 +68,7 @@ export class Zombie extends Mob {
 
       // Attack player on contact
       if (distToPlayer < 1.3 && this.attackCooldown <= 0 && playerEntity) {
-        playerEntity.takeDamage(3, 'Zombie');
+        playerEntity.takeDamage(3, 'Briar walker');
         this.attackCooldown = 1.0;
       }
     } else {

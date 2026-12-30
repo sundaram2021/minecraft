@@ -98,7 +98,11 @@ export class Skeleton extends Mob {
         this.shootTimer = 2.2 + Math.random() * 0.8;
         sound.playSkeletonRattle();
         if (playerEntity) {
-          playerEntity.takeDamage(2, 'Skeleton Arrow');
+          const origin=this.position.clone()
+          origin.y+=1.35
+          const aim=playerPos.clone().sub(origin)
+          aim.y+=1+.5*9.8*(distToPlayer/16)**2
+          this.arrows?.fire(origin,aim,true)
         }
       }
     } else {

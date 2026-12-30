@@ -16,26 +16,19 @@ export const RECIPES = [
   { type: 'shaped', pattern: [['coal'],['stick']], result: { id: BLOCKS.TORCH, count: 4 } },
   // Wool from string
   { type: 'shaped', pattern: [['string','string'],['string','string']], result: { id: BLOCKS.WHITE_WOOL, count: 1 } },
-  // Tools
-  { type: 'shaped', pattern: [[BLOCKS.OAK_PLANKS, BLOCKS.OAK_PLANKS, BLOCKS.OAK_PLANKS],[null,'stick',null],[null,'stick',null]], result: { id: 'wooden_pickaxe', count: 1, durability: 59, maxDurability: 59 } },
-  { type: 'shaped', pattern: [[BLOCKS.COBBLESTONE, BLOCKS.COBBLESTONE, BLOCKS.COBBLESTONE],[null,'stick',null],[null,'stick',null]], result: { id: 'stone_pickaxe', count: 1, durability: 131, maxDurability: 131 } },
-  { type: 'shaped', pattern: [['iron_ingot','iron_ingot','iron_ingot'],[null,'stick',null],[null,'stick',null]], result: { id: 'iron_pickaxe', count: 1, durability: 250, maxDurability: 250 } },
-  { type: 'shaped', pattern: [['diamond','diamond','diamond'],[null,'stick',null],[null,'stick',null]], result: { id: 'diamond_pickaxe', count: 1, durability: 1561, maxDurability: 1561 } },
-  { type: 'shaped', pattern: [[BLOCKS.OAK_PLANKS],[BLOCKS.OAK_PLANKS],['stick']], result: { id: 'wooden_sword', count: 1, durability: 59, maxDurability: 59 } },
-  { type: 'shaped', pattern: [[BLOCKS.COBBLESTONE],[BLOCKS.COBBLESTONE],['stick']], result: { id: 'stone_sword', count: 1, durability: 131, maxDurability: 131 } },
-  { type: 'shaped', pattern: [['iron_ingot'],['iron_ingot'],['stick']], result: { id: 'iron_sword', count: 1, durability: 250, maxDurability: 250 } },
-  { type: 'shaped', pattern: [['diamond'],['diamond'],['stick']], result: { id: 'diamond_sword', count: 1, durability: 1561, maxDurability: 1561 } },
-  { type: 'shaped', pattern: [[BLOCKS.OAK_PLANKS, BLOCKS.OAK_PLANKS],[BLOCKS.OAK_PLANKS,'stick'],[null,'stick']], result: { id: 'wooden_axe', count: 1, durability: 59, maxDurability: 59 } },
-  { type: 'shaped', pattern: [[BLOCKS.COBBLESTONE, BLOCKS.COBBLESTONE],[BLOCKS.COBBLESTONE,'stick'],[null,'stick']], result: { id: 'stone_axe', count: 1, durability: 131, maxDurability: 131 } },
-  { type: 'shaped', pattern: [['iron_ingot','iron_ingot'],['iron_ingot','stick'],[null,'stick']], result: { id: 'iron_axe', count: 1, durability: 250, maxDurability: 250 } },
-  { type: 'shaped', pattern: [['diamond','diamond'],['diamond','stick'],[null,'stick']], result: { id: 'diamond_axe', count: 1, durability: 1561, maxDurability: 1561 } },
-  { type: 'shaped', pattern: [[BLOCKS.OAK_PLANKS],['stick'],['stick']], result: { id: 'wooden_shovel', count: 1, durability: 59, maxDurability: 59 } },
-  { type: 'shaped', pattern: [[BLOCKS.COBBLESTONE],['stick'],['stick']], result: { id: 'stone_shovel', count: 1, durability: 131, maxDurability: 131 } },
-  { type: 'shaped', pattern: [['iron_ingot'],['stick'],['stick']], result: { id: 'iron_shovel', count: 1, durability: 250, maxDurability: 250 } },
-  { type: 'shaped', pattern: [['diamond'],['stick'],['stick']], result: { id: 'diamond_shovel', count: 1, durability: 1561, maxDurability: 1561 } },
-  { type: 'shaped', pattern: [[BLOCKS.OAK_PLANKS, BLOCKS.OAK_PLANKS],[null,'stick',null],[null,'stick',null]], result: { id: 'wooden_hoe', count: 1, durability: 59, maxDurability: 59 } },
-  { type: 'shaped', pattern: [[BLOCKS.COBBLESTONE, BLOCKS.COBBLESTONE],[null,'stick',null],[null,'stick',null]], result: { id: 'stone_hoe', count: 1, durability: 131, maxDurability: 131 } },
-  { type: 'shaped', pattern: [['iron_ingot','iron_ingot'],[null,'stick',null],[null,'stick',null]], result: { id: 'iron_hoe', count: 1, durability: 250, maxDurability: 250 } },
+  ...['wooden','stone','iron','golden','diamond'].flatMap((tier,i)=>{
+    const material=[BLOCKS.OAK_PLANKS,BLOCKS.COBBLESTONE,'iron_ingot','gold_ingot','diamond'][i]
+    const durability=[59,131,250,38,1561][i]
+    return Object.entries({
+      pickaxe:['###',' | ',' | '],axe:['##','#|',' |'],sword:['#','#','|'],
+      hoe:['##',' |',' |'],shovel:['#','|','|'],
+    }).map(([name,rows])=>({
+      type:'shaped',pattern:rows.map(row=>[...row].map(c=>c==='#'?material:c==='|'?'stick':null)),
+      result:{id:tier+'_'+name,count:1,durability,maxDurability:durability},
+    }))
+  }),
+  {type:'shaped',pattern:[[BLOCKS.GLASS,'coal',BLOCKS.GLASS],['copper_ingot',BLOCKS.TORCH,'copper_ingot']],result:{id:BLOCKS.SIGNAL_LAMP,count:1}},
+  {type:'shaped',pattern:[[BLOCKS.OAK_PLANKS,null,null],[BLOCKS.OAK_PLANKS,BLOCKS.OAK_PLANKS,null],[BLOCKS.OAK_PLANKS,BLOCKS.OAK_PLANKS,BLOCKS.OAK_PLANKS]],result:{id:BLOCKS.OAK_STAIRS,count:4}},
   { type: 'shaped', pattern: [[BLOCKS.COBBLESTONE, BLOCKS.COBBLESTONE, BLOCKS.COBBLESTONE],[BLOCKS.COBBLESTONE,null,BLOCKS.COBBLESTONE],[BLOCKS.COBBLESTONE,BLOCKS.COBBLESTONE,BLOCKS.COBBLESTONE]], result: { id: BLOCKS.FURNACE, count: 1 } },
   { type: 'shaped', pattern: [[BLOCKS.OAK_PLANKS, BLOCKS.OAK_PLANKS, BLOCKS.OAK_PLANKS],[BLOCKS.OAK_PLANKS,null,BLOCKS.OAK_PLANKS],[BLOCKS.OAK_PLANKS,BLOCKS.OAK_PLANKS,BLOCKS.OAK_PLANKS]], result: { id: BLOCKS.CHEST, count: 1 } },
   { type: 'shaped', pattern: [[BLOCKS.STONE,BLOCKS.STONE],[BLOCKS.STONE,BLOCKS.STONE]], result: { id: BLOCKS.STONE_BRICKS, count: 4 } },
@@ -76,8 +69,8 @@ export const RECIPES = [
   // Ladder
   { type: 'shaped', pattern: [['stick',null,'stick'],['stick','stick','stick'],['stick',null,'stick']], result: { id: BLOCKS.IRON_BARS, count: 16 } },
   // Bow
-  { type: 'shaped', pattern: [[null,'stick','string'],['stick',null,'string'],[null,'stick','string']], result: { id: 'bow', count: 1 } },
-  { type: 'shaped', pattern: [['string','string','string']], result: { id: 'arrow', count: 4 } },
+  { type: 'shaped', pattern: [[null,'stick','string'],['stick',null,'string'],[null,'stick','string']], result: { id: 'bow', count: 1, durability: 180, maxDurability: 180 } },
+  { type: 'shaped', pattern: [['stick'],['feather']], result: { id: 'arrow', count: 4 } },
   // Shears
   { type: 'shaped', pattern: [['iron_ingot',null], [null,'iron_ingot']], result: { id: 'shears', count: 1, durability: 238, maxDurability: 238 } },
 ];

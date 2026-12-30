@@ -5,13 +5,14 @@ export class WorldStorage {
     this.dbName = 'MinecraftVoxelDB';
     this.dbVersion = 1;
     this.db = null;
-    this.initPromise = this.initDB();
+    this.initPromise = this.initDB().catch(()=>null);
   }
 
   async initDB() {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve, _reject) => {
       const request = indexedDB.open(this.dbName, this.dbVersion);
 
+      request.onblocked=()=>resolve(null);
       request.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains('saves')) {
@@ -50,7 +51,7 @@ export class WorldStorage {
         };
         store.put(record);
         tx.oncomplete = () => resolve(true);
-        tx.onerror = () => reject(tx.error);
+        tx.onerror = tx.onabort = () => reject(tx.error);
       } catch (err) {
         console.warn('Save error', err);
         resolve(false);
@@ -82,13 +83,14 @@ export class WorldStorage {
 
   // Export current world to a downloadable JSON file
   exportToJson(worldData, fileName = 'minecraft_world.json') {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(worldData, null, 2));
+    const dataStr=URL.createObjectURL(new Blob([JSON.stringify(worldData)],{type:'application/json'}));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute('href', dataStr);
     downloadAnchor.setAttribute('download', fileName);
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
+    setTimeout(()=>URL.revokeObjectURL(dataStr),3000);
   }
 
   // Import world from JSON file string

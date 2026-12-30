@@ -25,7 +25,7 @@ export class Wolf extends Mob {
     this.legBR=new THREE.Mesh(legGeo,this.bodyMat); this.legBR.position.set(0.22,0.2,0.35); this.group.add(this.legBR);
   }
   restoreOriginalColors(){ this.bodyMat.color.setHex(this.tamed?0x8a6a4a:0xc8c8c8); this.snoutMat.color.setHex(0xe8d8c0); }
-  update(dt, playerPos, playerEntity){
+  update(dt, playerPos, _playerEntity){
     const dist=this.position.distanceTo(playerPos);
     if(this.tamed){
       if(dist>3) { this.state='chase'; this.yaw=Math.atan2(playerPos.x - this.position.x, playerPos.z - this.position.z); }

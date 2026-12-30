@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Mob } from './Mob.js';
-import { BLOCKS } from '../world/Blocks.js';
+
 
 export class Sheep extends Mob {
   constructor(scene, chunkManager, x, y, z) {
@@ -8,7 +8,7 @@ export class Sheep extends Mob {
     this.health = 8;
     this.maxHealth = 8;
     this.moveSpeed = 1.8;
-    this.woolColor = Math.floor(Math.random()*16);
+    this.woolColor = Math.random()<.8?0:Math.floor(Math.random()*16);
     this.sheared = false;
     this.woolRegrowTimer = 0;
     this.buildMesh();
@@ -30,6 +30,10 @@ export class Sheep extends Mob {
     this.headWool = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.55), this.woolMat);
     this.headWool.position.set(0, 0.15, 0.05);
     this.head.add(this.headWool);
+    for(const x of [-.16,.16]){
+      const eye=new THREE.Mesh(new THREE.BoxGeometry(.075,.075,.03),this.createColorMaterial(0x332832))
+      eye.position.set(x,.01,-.26);this.head.add(eye)
+    }
     const legGeo = new THREE.BoxGeometry(0.22, 0.5, 0.22);
     this.legL = new THREE.Mesh(legGeo, this.skinMat); this.legL.position.set(-0.32, 0.28, -0.45); this.group.add(this.legL);
     this.legR = new THREE.Mesh(legGeo, this.skinMat); this.legR.position.set(0.32, 0.28, -0.45); this.group.add(this.legR);
@@ -52,7 +56,7 @@ export class Sheep extends Mob {
     }
     this.skinMat.color.setHex(0xf5d0a9);
   }
-  update(dt, playerPos){
+  update(dt, _playerPos){
     if(this.sheared){
       this.woolRegrowTimer -= dt;
       if(this.woolRegrowTimer<=0){ this.sheared=false; this.restoreOriginalColors(); if(this.headWool) this.headWool.visible=true; }

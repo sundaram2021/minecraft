@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { Mob } from './Mob.js';
 import { sound } from '../audio/SoundSynthesizer.js';
 import { BLOCKS } from '../world/Blocks.js';
-import { MobTextures } from './MobTextures.js';
 
 export class Creeper extends Mob {
   constructor(scene, chunkManager, particleEngine, x, y, z) {
@@ -20,54 +19,33 @@ export class Creeper extends Mob {
     this.buildMesh();
   }
 
+  // A low, six-legged basalt beetle with a glowing amber pressure sac.
   buildMesh() {
-    this.skinTex = MobTextures.getCreeperSkin();
-    this.faceTex = MobTextures.getCreeperFace();
-
-    this.bodyMat = new THREE.MeshLambertMaterial({ map: this.skinTex });
-    this.faceMat = new THREE.MeshLambertMaterial({ map: this.faceTex });
-    this.materials.push(this.bodyMat, this.faceMat);
-
-    // Head with authentic face texture on front
-    const headMats = [
-      this.bodyMat, // right
-      this.bodyMat, // left
-      this.bodyMat, // top
-      this.bodyMat, // bottom
-      this.bodyMat, // back
-      this.faceMat, // front
-    ];
-    this.head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), headMats);
-    this.head.position.set(0, 1.45, 0);
-    this.group.add(this.head);
-
-    // Body
-    this.body = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.75, 0.3), this.bodyMat);
-    this.body.position.set(0, 0.85, 0);
-    this.group.add(this.body);
-
-    // 4 Stubby Walking Legs
-    const legGeo = new THREE.BoxGeometry(0.2, 0.45, 0.2);
-    this.legL = new THREE.Mesh(legGeo, this.bodyMat);
-    this.legL.position.set(-0.15, 0.22, -0.15);
-    this.group.add(this.legL);
-
-    this.legR = new THREE.Mesh(legGeo, this.bodyMat);
-    this.legR.position.set(0.15, 0.22, -0.15);
-    this.group.add(this.legR);
-
-    this.legBL = new THREE.Mesh(legGeo, this.bodyMat);
-    this.legBL.position.set(-0.15, 0.22, 0.15);
-    this.group.add(this.legBL);
-
-    this.legBR = new THREE.Mesh(legGeo, this.bodyMat);
-    this.legBR.position.set(0.15, 0.22, 0.15);
-    this.group.add(this.legBR);
+    this.bodyMat = this.createColorMaterial(0x433556);
+    this.faceMat = this.createColorMaterial(0xf97e38);
+    const dark = this.createColorMaterial(0x241e33);
+    const tip = this.createColorMaterial(0xffdc76);
+    this.body = this.part(this.group, this.bodyMat, 1, 0.62, 1.18, 0, 0.65, 0);
+    this.part(this.body, this.faceMat, 0.86, 0.32, 0.85, 0, 0.39, 0.06);
+    this.part(this.body, tip, 0.6, 0.23, 0.54, 0, 0.59, 0.06);
+    this.head = this.part(this.group, dark, 0.8, 0.46, 0.42, 0, 0.56, -0.68);
+    for (const side of [-1, 1]) {
+      this.part(this.head, tip, 0.16, 0.13, 0.06, side * 0.22, 0.04, -0.225);
+      this.part(this.head, this.faceMat, 0.1, 0.22, 0.34, side * 0.34, -0.08, -0.34);
+      this.part(this.body, dark, 0.15, 0.26, 0.92, side * 0.49, 0.22, 0);
+      for (let i = -1; i <= 1; i++) {
+        const leg = this.part(this.group, dark, 0.16, 0.46, 0.18, side * 0.53, 0.23, 0.43 * i);
+        leg.rotation.z = side * 0.35;
+        if (i !== 0) this['leg' + (i > 0 ? 'B' : '') + (side > 0 ? 'R' : 'L')] = leg;
+      }
+    }
   }
 
   restoreOriginalColors() {
-    this.bodyMat.color.setHex(0xffffff);
-    this.faceMat.color.setHex(0xffffff);
+    if (!this.isHissing) {
+      this.bodyMat.color.setHex(0x433556);
+      this.faceMat.color.setHex(0xf97e38);
+    }
   }
 
   explode(playerEntity) {
@@ -109,8 +87,10 @@ export class Creeper extends Mob {
       const dist = this.position.distanceTo(playerEntity.physics.position);
       if (dist < 5.0) {
         const dmg = Math.round((1 - dist / 5.0) * 16);
-        const knockDir = new THREE.Vector3().subVectors(playerEntity.physics.position, this.position).normalize();
-        playerEntity.takeDamage(Math.max(4, dmg), 'Creeper', knockDir);
+        const knockDir = new THREE.Vector3()
+          .subVectors(playerEntity.physics.position, this.position)
+          .normalize();
+        playerEntity.takeDamage(Math.max(4, dmg), 'Ember beetle', knockDir);
       }
     }
   }
@@ -127,6 +107,7 @@ export class Creeper extends Mob {
       this.yaw = Math.atan2(-dx, -dz);
 
       if (distToPlayer < 3.2) {
+        this.velocity.x = this.velocity.z = 0;
         // In fuse range!
         if (!this.isHissing) {
           sound.playCreeperHiss();

@@ -18,9 +18,9 @@ export class Weather {
     rainGeo.setAttribute('position', new THREE.BufferAttribute(pos,3));
     this.rainMat=new THREE.PointsMaterial({color:0x8aa0c8, size:0.18, transparent:true, opacity:0});
     this.rainPoints=new THREE.Points(rainGeo, this.rainMat);
-    this.group.add(this.rainPoints);
+    this.group.add(this.rainPoints);this.group.visible=false;
   }
-  update(dt, playerPos, biomeType){
+  update(dt, playerPos, _biomeType){
     this.timer-=dt;
     if(this.timer<=0){
       // toggle weather
@@ -31,6 +31,7 @@ export class Weather {
     }
     const targetOpacity = (this.isRaining||this.isSnowing)? this.intensity*0.9 : 0;
     this.rainMat.opacity += (targetOpacity - this.rainMat.opacity)* dt*2;
+    this.group.visible=this.rainMat.opacity>.01;
     if(this.isRaining||this.isSnowing){
       this.rainMat.color.setHex(this.isSnowing?0xffffff:0x8aa0c8);
       this.rainMat.size = this.isSnowing?0.28:0.18;

@@ -1,3 +1,6 @@
+import { itemAtlas } from '../crafting/ItemAtlas.js'
+import { stack } from '../crafting/Inventory.js'
+import { registerPlayTools } from './PlayTools.js'
 import * as THREE from 'three';
 import { BLOCKS, getBlockDef } from '../world/Blocks.js';
 import { sound } from '../audio/SoundSynthesizer.js';
@@ -129,11 +132,11 @@ const NATURAL_BLOCK_ALIASES = {
  * Helper to resolve block ID from name (string) or number.
  */
 export function resolveBlockId(blockInput) {
-  if (typeof blockInput === 'number') return blockInput;
-  if (!blockInput || typeof blockInput !== 'string') return BLOCKS.STONE;
+  if (typeof blockInput === 'number'&&Object.values(BLOCKS).includes(blockInput)) return blockInput;
+  if (!blockInput || typeof blockInput !== 'string') throw Error('Invalid block');
 
   const normalized = blockInput.toLowerCase().trim().replace(/[\s-]/g, '_');
-  if (NATURAL_BLOCK_ALIASES[normalized] !== undefined) {
+  if (Object.hasOwn(NATURAL_BLOCK_ALIASES,normalized)) {
     return NATURAL_BLOCK_ALIASES[normalized];
   }
 
@@ -149,7 +152,7 @@ export function resolveBlockId(blockInput) {
     if (k.toLowerCase() === normalized) return v;
   }
 
-  return BLOCKS.STONE;
+  throw Error('Unknown block '+blockInput);
 }
 
 /**
@@ -182,6 +185,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
 
   // Helper to load chunks around a point or area
   const ensureChunksLoaded = (minX, maxX, minZ, maxZ) => {
+    if(![minX,maxX,minZ,maxZ].every(Number.isFinite)||maxX-minX>128||maxZ-minZ>128)throw Error('Choose a smaller area (up to 128 blocks per side).')
     const minCx = Math.floor(minX / 16);
     const maxCx = Math.floor(maxX / 16);
     const minCz = Math.floor(minZ / 16);
@@ -262,52 +266,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
       },
       required: ['direction'],
     },
-    execute: async ({ direction, distance = 2 }) => {
-      const dist = Math.max(0.5, Math.min(distance || 2, 20));
-      const yaw = game.cameraController.yaw;
-      const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).normalize();
-      const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).normalize();
-
-      let moveVector = new THREE.Vector3();
-      if (direction === 'forward') moveVector.copy(forward).multiplyScalar(dist);
-      else if (direction === 'backward') moveVector.copy(forward).multiplyScalar(-dist);
-      else if (direction === 'left') moveVector.copy(right).multiplyScalar(-dist);
-      else if (direction === 'right') moveVector.copy(right).multiplyScalar(dist);
-      else if (direction === 'jump') {
-        game.player.physics.velocity.y = game.player.physics.jumpForce;
-        game.player.physics.onGround = false;
-        sound.playFootstep('grass');
-        game.broadcastUI();
-        return { success: true, message: 'Player jumped.' };
-      }
-
-      // If flying or creative, direct move
-      if (game.player.physics.isFlying) {
-        game.player.physics.position.add(moveVector);
-      } else {
-        // Step with ground clamping
-        const newX = game.player.physics.position.x + moveVector.x;
-        const newZ = game.player.physics.position.z + moveVector.z;
-        const groundY = game.worldGen.getHeight(newX, newZ);
-        const targetY = Math.max(groundY + 1.0, game.player.physics.position.y);
-
-        game.player.physics.position.set(newX, targetY, newZ);
-        game.player.physics.velocity.set(0, 0, 0);
-      }
-
-      sound.playFootstep('grass');
-      game.broadcastUI();
-
-      return {
-        success: true,
-        message: `Moved ${direction} by ${dist} blocks.`,
-        newPosition: {
-          x: Number(game.player.physics.position.x.toFixed(2)),
-          y: Number(game.player.physics.position.y.toFixed(2)),
-          z: Number(game.player.physics.position.z.toFixed(2)),
-        },
-      };
-    },
+    execute: (args,options) => game.movement.begin(game,args,options),
   });
 
   await modelContext.registerTool({
@@ -331,7 +290,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
           description: 'Camera yaw in degrees (0 to 360).',
         },
         targetPos: {
-          type: 'object',
+          type: 'object',required:['x','y','z'],
           properties: {
             x: { type: 'number' },
             y: { type: 'number' },
@@ -369,6 +328,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
         game.cameraController.pitch = Math.max(-maxPitch, Math.min(maxPitch, rad));
       }
 
+      game.inputManager.consumeMouseDelta();
       if (targetPos) {
         const eye = game.player.physics.getEyePosition();
         const dx = targetPos.x - eye.x;
@@ -473,7 +433,9 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
       if (typeof dz === 'number') targetZ += dz;
 
       ensureChunksLoaded(targetX - 16, targetX + 16, targetZ - 16, targetZ + 16);
+      game.player.wasInAir=false;
       game.player.physics.position.set(targetX, targetY, targetZ);
+      game.chunkManager.update(game.player.physics.position);
       game.player.physics.velocity.set(0, 0, 0);
       game.broadcastUI();
 
@@ -581,6 +543,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
       required: ['weather'],
     },
     execute: async ({ weather }) => {
+      game.weather.intensity=.85;game.weather.timer=110;
       if (weather === 'rain') {
         game.weather.isRaining = true;
         game.weather.isSnowing = false;
@@ -693,7 +656,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
       },
     },
     execute: async ({ slotIndex, itemName }) => {
-      if (typeof slotIndex === 'number' && slotIndex >= 0 && slotIndex <= 8) {
+      if (Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex <= 8) {
         game.inputManager.onHotbarSelect(slotIndex);
         return { success: true, selectedIndex: slotIndex, slot: game.player.getSelectedSlot() };
       }
@@ -736,14 +699,11 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
       required: ['item'],
     },
     execute: async ({ item, count = 64 }) => {
-      let itemId = item;
-      const blockId = resolveBlockId(item);
-      if (blockId !== BLOCKS.STONE || item.toLowerCase().includes('stone')) {
-        itemId = blockId;
-      }
-
-      const qty = Math.max(1, Math.min(count || 64, 64));
-      game.player.addItem(itemId, qty);
+      const normalized=item.toLowerCase().replaceAll(' ','_')
+      const itemId=Object.hasOwn(itemAtlas.cache,normalized)&&normalized!=='torch'?normalized:resolveBlockId(normalized)
+      if(!itemId)return {success:false,message:'Choose a solid item.'}
+      const qty=stack(itemId).durability?1:Math.max(1,Math.min(64,Math.floor(count)))
+      if(!game.player.addItem(itemId,qty))return {success:false,message:'Pack full.'}
       game.handViewModel.updateHeldItem(game.player.getSelectedSlot());
       game.broadcastUI();
 
@@ -952,13 +912,13 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
   await modelContext.registerTool({
     name: 'spawn_mob',
     title: 'Spawn Mob',
-    description: 'Spawns a creature/mob ("pig", "cow", "sheep", "chicken", "wolf", "zombie", "creeper", "skeleton", "spider", "enderman") at target coordinates or near player.',
+    description: 'Spawns a creature/mob ("pig", "cow", "sheep", "chicken", "wolf", "fox", "zombie", "creeper", "skeleton", "spider", "enderman") at target coordinates or near player.',
     inputSchema: {
       type: 'object',
       properties: {
         type: {
           type: 'string',
-          enum: ['pig', 'cow', 'sheep', 'chicken', 'wolf', 'zombie', 'creeper', 'skeleton', 'spider', 'enderman'],
+          enum: ['pig', 'cow', 'sheep', 'chicken', 'wolf', 'fox', 'zombie', 'creeper', 'skeleton', 'spider', 'enderman'],
           description: 'Type of mob to spawn.',
         },
         x: { type: 'number' },
@@ -1063,7 +1023,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
       },
       required: ['blocks'],
     },
-    execute: async ({ blocks, animated = false, delayMs = 25 }) => {
+    execute: async ({ blocks, animated = false, delayMs = 25 },{signal}) => {
       if (!Array.isArray(blocks) || blocks.length === 0) {
         return { success: false, message: 'Blocks array is empty.' };
       }
@@ -1082,18 +1042,20 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
         maxZ = Math.max(maxZ, bz);
 
         const blkId = resolveBlockId(b.block);
-        const oldId = game.chunkManager.getBlock(bx, by, bz);
-        undoBatch.push({ x: bx, y: by, z: bz, oldBlockId: oldId, newBlockId: blkId });
+        if(![bx,by,bz].every(Number.isSafeInteger)||by<1||by>=128)throw Error('Invalid placement.')
+
         batchToSet.push({ x: bx, y: by, z: bz, blockId: blkId });
       }
 
       ensureChunksLoaded(minX, maxX, minZ, maxZ);
 
+      for(const {x,y,z,blockId} of batchToSet)undoBatch.push({x,y,z,oldBlockId:game.chunkManager.getBlock(x,y,z),newBlockId:blockId})
       if (animated && batchToSet.length > 0) {
         const stepDelay = Math.max(5, Math.min(delayMs || 25, 500));
         let count = 0;
 
         for (const item of batchToSet) {
+          signal?.throwIfAborted();game.events.signal.throwIfAborted();
           game.chunkManager.setBlock(item.x, item.y, item.z, item.blockId);
           if (count % 2 === 0) {
             const def = getBlockDef(item.blockId);
@@ -1218,7 +1180,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
       },
       required: ['shape', 'block'],
     },
-    execute: async ({ shape, block, origin, width = 5, height = 4, depth = 5, radius = 3, hollow = false, animated = false, delayMs = 15 }) => {
+    execute: async ({ shape, block, origin, width = 5, height = 4, depth = 5, radius = 3, hollow = false, animated = false, delayMs = 15 },{signal}) => {
       const blockId = resolveBlockId(block);
       const normShape = String(shape || 'box').toLowerCase().trim().replace(/[\s-]/g, '_');
 
@@ -1226,6 +1188,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
       const h = Math.max(1, Math.round(Number(height) || 4));
       const d = Math.max(1, Math.round(Number(depth) || 5));
       const r = Math.max(1, Math.round(Number(radius) || Math.floor(w / 2) || 3));
+      if(Math.max(w,h,d)>48||r>24)throw Error('Shape too large. Maximum side 48, radius 24.')
       const isHollow = hollow === true || hollow === 'true';
 
       let ox = origin?.x !== undefined ? Math.round(Number(origin.x)) : undefined;
@@ -1410,40 +1373,14 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
       if (animated && batch.length > 0) {
         const stepDelay = Math.max(5, Math.min(Number(delayMs) || 15, 500));
         let count = 0;
-        const affectedChunks = new Set();
-
-        for (const item of batch) {
-          const cx = Math.floor(item.x / 16);
-          const cz = Math.floor(item.z / 16);
-          let chunk = game.chunkManager.getChunk(cx, cz);
-          if (!chunk) chunk = game.chunkManager.loadChunk(cx, cz);
-          if (chunk) {
-            const lx = ((item.x % 16) + 16) % 16;
-            const lz = ((item.z % 16) + 16) % 16;
-            chunk.setBlock(lx, item.y, lz, item.blockId);
-            affectedChunks.add(chunk);
-          }
-
-          if (count % 4 === 0) {
-            const def = getBlockDef(item.blockId);
-            sound.playBlockPlace(def.sound || 'stone');
-          }
-
-          count++;
-          if (stepDelay > 0 && count % 2 === 0) {
-            // Periodic mesh refresh for visible progress without locking main thread
-            if (count % 16 === 0) {
-              for (const c of affectedChunks) game.chunkManager.rebuildChunkMesh(c);
-            }
-            await new Promise((resolve) => setTimeout(resolve, stepDelay));
+        for(const item of batch){
+          signal?.throwIfAborted();game.events.signal.throwIfAborted();
+          game.chunkManager.setBlock(item.x,item.y,item.z,item.blockId)
+          if(++count%8===0){
+            sound.playBlockPlace(getBlockDef(item.blockId).sound || 'stone')
+            await new Promise(resolve=>setTimeout(resolve,stepDelay))
           }
         }
-
-        // Final full mesh update for all affected chunks
-        for (const c of affectedChunks) {
-          game.chunkManager.rebuildChunkMesh(c);
-        }
-
         pushUndoBatch(undoBatch);
         game.broadcastUI();
         return {
@@ -1531,6 +1468,7 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
         return { success: false, message: 'Nothing to undo.' };
       }
 
+      game.cancelBuild();
       const lastBatch = game.webMcpUndoStack.pop();
       const restoreBatch = lastBatch.map((entry) => ({
         x: entry.x,
@@ -1551,5 +1489,6 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
     },
   });
 
-  console.log('[WebMCP] Successfully registered all 23 core Minecraft WebMCP tools!');
+  await registerPlayTools(modelContext,game)
+  window.dispatchEvent(new CustomEvent('webmcp:ready',{detail:{bridge:window.webmcp,modelContext}}))
 }

@@ -11,7 +11,7 @@ export class ParticleEngine {
     this.debrisGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
     this.debrisMat = new THREE.MeshBasicMaterial({
       map: textureAtlas.texture,
-      vertexColors: true,
+      vertexColors: false,
       transparent: true,
       opacity: 1.0,
     });
@@ -26,9 +26,13 @@ export class ParticleEngine {
     }
     const uv = textureAtlas.getUV(texKey);
 
-    const count = 18;
+    const count = Math.min(9,64-this.particles.length);
+    if(count<=0)return;
     for (let i = 0; i < count; i++) {
-      const p = new THREE.Mesh(this.debrisGeo, this.debrisMat.clone());
+      const p = new THREE.Mesh(this.debrisGeo.clone(), this.debrisMat.clone());
+      const attr=p.geometry.attributes.uv;
+      const x0=uv.u0+Math.random()*(uv.u1-uv.u0)*.7, y0=uv.v0+Math.random()*(uv.v1-uv.v0)*.7;
+      for(let j=0;j<attr.count;j++)attr.setXY(j,x0+attr.getX(j)*(uv.u1-uv.u0)*.28,y0+attr.getY(j)*(uv.v1-uv.v0)*.28);
       const px = x + 0.2 + Math.random() * 0.6;
       const py = y + 0.2 + Math.random() * 0.6;
       const pz = z + 0.2 + Math.random() * 0.6;

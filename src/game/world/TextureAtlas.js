@@ -302,6 +302,33 @@ export class TextureAtlas {
       list[`destroy_stage_${i}`] = this.drawDestroyStage(i);
     }
 
+    // Alpine palette and clustered pixels keep terrain legible at a distance.
+    list.oak_leaves=this.drawLeaves(21,[115,166,56],[77,134,54]);
+    list.spruce_leaves=this.drawLeaves(22,[53,132,94],[37,99,77]);
+    list.birch_leaves=this.drawLeaves(23,[255,191,45],[227,135,42]);
+    for(const [key,color,center] of [['aster','#c6a6ff','#ffe6ae'],['poppy','#ff5042','#ffca47'],['dandelion','#ffce35','#fff2ac']]){
+      const {ctx,canvas}=this.createTileCanvas();
+      ctx.fillStyle='#447b39';ctx.fillRect(7,6,2,10);
+      ctx.fillStyle='#8cc749';ctx.fillRect(4,10,3,2);ctx.fillRect(9,12,3,2);
+      ctx.fillStyle=color;ctx.fillRect(4,4,8,3);ctx.fillRect(6,2,4,7);
+      ctx.fillStyle=center;ctx.fillRect(7,4,3,3);
+      ctx.fillStyle='#fff7cc';ctx.fillRect(5,4,2,1);ctx.fillRect(7,2,2,1);
+      list[key]=canvas;
+    }
+    for(const [key,height] of [['sprout',4],['young_wheat',10]]){
+      const {canvas,ctx}=this.createTileCanvas();
+      for(let i=1;i<16;i+=3){
+        ctx.fillStyle=i%2?'#85b638':'#a7c945';
+        ctx.fillRect(i,16-height+i%3,2,height);
+        ctx.fillStyle='#e3eb68';ctx.fillRect(i,16-height+i%3,2,2);
+      }
+      list[key]=canvas;
+    }
+    const lamp=this.createTileCanvas();
+    for(const [inset,color] of [[0,'#523c3b'],[1,'#c57a3a'],[2,'#724435'],[3,'#ff8c2c'],[4,'#ffd844'],[6,'#fffed6']]){
+      lamp.ctx.fillStyle=color;lamp.ctx.fillRect(inset,inset,16-inset*2,16-inset*2);
+    }
+    list.signal_lamp=lamp.canvas;
     return list;
   }
 
@@ -329,12 +356,12 @@ export class TextureAtlas {
   drawGrassTop(seed) {
     const { canvas, ctx } = this.createTileCanvas();
     const rng = this.createRng(seed);
-    const baseR = 100, baseG = 168, baseB = 46;
+    const baseR = 143, baseG = 186, baseB = 67;
 
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
         const noise = (rng() - 0.5) * 36;
-        const blade = rng() < 0.15 ? 25 : (rng() < 0.1 ? -30 : 0);
+        const blade = rng() < 0.12 ? 16 : (rng() < 0.1 ? -18 : 0);
         const r = baseR + noise * 0.7 + blade * 0.6;
         const g = baseG + noise + blade;
         const b = baseB + noise * 0.5 + blade * 0.3;
@@ -351,7 +378,7 @@ export class TextureAtlas {
     const rng = this.createRng(seed);
 
     // Drape grass blades down from top edge (depth 2 to 5 pixels)
-    const baseR = 100, baseG = 168, baseB = 46;
+    const baseR = 143, baseG = 186, baseB = 67;
     for (let x = 0; x < 16; x++) {
       const dropDepth = 2 + Math.floor(rng() * 3.5);
       for (let y = 0; y < dropDepth; y++) {
@@ -605,9 +632,9 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawBirchLogTop(seed) {
+  drawBirchLogTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
-    const rng = this.createRng(seed);
+
 
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
@@ -642,9 +669,9 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawSpruceLogTop(seed) {
+  drawSpruceLogTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
-    const rng = this.createRng(seed);
+
 
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
@@ -693,7 +720,7 @@ export class TextureAtlas {
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
         const r = rng();
-        if (r < 0.25) {
+        if (r < 0.07) {
           // Transparent cutout hole
           ctx.clearRect(x, y, 1, 1);
         } else if (r < 0.65) {
@@ -738,7 +765,7 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawGlass(seed) {
+  drawGlass(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.clearRect(0, 0, 16, 16);
 
@@ -780,9 +807,9 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawWater(seed) {
+  drawWater(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
-    const rng = this.createRng(seed);
+
 
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
@@ -869,7 +896,7 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawCactusTop(seed) {
+  drawCactusTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#3c7e28';
     ctx.fillRect(0, 0, 16, 16);
@@ -878,14 +905,14 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawCactusBottom(seed) {
+  drawCactusBottom(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#2d681c';
     ctx.fillRect(0, 0, 16, 16);
     return canvas;
   }
 
-  drawCraftingTableTop(seed) {
+  drawCraftingTableTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#ba8b52';
     ctx.fillRect(0, 0, 16, 16);
@@ -932,7 +959,7 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawFurnaceFront(seed) {
+  drawFurnaceFront(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#7a7a7a';
     ctx.fillRect(0, 0, 16, 16);
@@ -953,7 +980,7 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawChestTop(seed) {
+  drawChestTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#96652e';
     ctx.fillRect(0, 0, 16, 16);
@@ -965,7 +992,7 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawChestFront(seed) {
+  drawChestFront(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#96652e';
     ctx.fillRect(0, 0, 16, 16);
@@ -987,7 +1014,7 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawChestSide(seed) {
+  drawChestSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#96652e';
     ctx.fillRect(0, 0, 16, 16);
@@ -1000,7 +1027,7 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawTorch(seed) {
+  drawTorch(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.clearRect(0, 0, 16, 16);
 
@@ -1127,7 +1154,7 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawPoppy(seed) {
+  drawPoppy(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.clearRect(0, 0, 16, 16);
 
@@ -1147,7 +1174,7 @@ export class TextureAtlas {
     return canvas;
   }
 
-  drawDandelion(seed) {
+  drawDandelion(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.clearRect(0, 0, 16, 16);
 
@@ -1294,7 +1321,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawSmoothStone(seed) {
+  drawSmoothStone(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#a8a8a8';
     ctx.fillRect(0, 0, 16, 16);
@@ -1303,7 +1330,7 @@ export class TextureAtlas {
     ctx.fillRect(1, 1, 1, 14);
     return canvas;
   }
-  drawFarmlandTop(seed) {
+  drawFarmlandTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#5a3a1a';
     ctx.fillRect(0, 0, 16, 16);
@@ -1312,7 +1339,7 @@ export class TextureAtlas {
     for (let x = 2; x < 14; x += 4) ctx.fillRect(x, 0, 1, 16);
     return canvas;
   }
-  drawFarmlandSide(seed) {
+  drawFarmlandSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#6e4a22';
     ctx.fillRect(0, 0, 16, 16);
@@ -1320,7 +1347,7 @@ export class TextureAtlas {
     ctx.fillRect(0, 0, 16, 2);
     return canvas;
   }
-  drawWheat(seed) {
+  drawWheat(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.clearRect(0, 0, 16, 16);
     ctx.fillStyle = '#5a7a1a';
@@ -1332,7 +1359,7 @@ export class TextureAtlas {
     ctx.fillRect(6, 6, 4, 2);
     return canvas;
   }
-  drawHayTop(seed) {
+  drawHayTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#d4b84a';
     ctx.fillRect(0, 0, 16, 16);
@@ -1343,7 +1370,7 @@ export class TextureAtlas {
     ctx.fillRect(7, 12, 2, 2);
     return canvas;
   }
-  drawHaySide(seed) {
+  drawHaySide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#c4a63a';
     ctx.fillRect(0, 0, 16, 16);
@@ -1351,7 +1378,7 @@ export class TextureAtlas {
     for (let x = 0; x < 16; x += 2) ctx.fillRect(x, 0, 1, 16);
     return canvas;
   }
-  drawPumpkinTop(seed) {
+  drawPumpkinTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#c46a0a';
     ctx.fillRect(0, 0, 16, 16);
@@ -1359,7 +1386,7 @@ export class TextureAtlas {
     ctx.fillRect(7, 7, 2, 2);
     return canvas;
   }
-  drawPumpkinSide(seed) {
+  drawPumpkinSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#d47a14';
     ctx.fillRect(0, 0, 16, 16);
@@ -1367,7 +1394,7 @@ export class TextureAtlas {
     for (let y = 0; y < 16; y++) ctx.fillRect(7, y, 2, 16);
     return canvas;
   }
-  drawPumpkinFront(seed) {
+  drawPumpkinFront(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#d47a14';
     ctx.fillRect(0, 0, 16, 16);
@@ -1378,7 +1405,7 @@ export class TextureAtlas {
     ctx.fillRect(7, 10, 2, 1);
     return canvas;
   }
-  drawMelonTop(seed) {
+  drawMelonTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#4a8a2a';
     ctx.fillRect(0, 0, 16, 16);
@@ -1386,7 +1413,7 @@ export class TextureAtlas {
     for (let x = 2; x < 16; x += 4) ctx.fillRect(x, 0, 2, 16);
     return canvas;
   }
-  drawMelonSide(seed) {
+  drawMelonSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#5aaa2a';
     ctx.fillRect(0, 0, 16, 16);
@@ -1395,7 +1422,7 @@ export class TextureAtlas {
     for (let x = 3; x < 16; x += 5) ctx.fillRect(x, 0, 1, 16);
     return canvas;
   }
-  drawTNTTop(seed) {
+  drawTNTTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#d44a2a';
     ctx.fillRect(0, 0, 16, 16);
@@ -1404,13 +1431,13 @@ export class TextureAtlas {
     ctx.fillRect(2, 10, 12, 2);
     return canvas;
   }
-  drawTNTBottom(seed) {
+  drawTNTBottom(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#7a3a2a';
     ctx.fillRect(0, 0, 16, 16);
     return canvas;
   }
-  drawTNTSide(seed) {
+  drawTNTSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#d44a2a';
     ctx.fillRect(0, 0, 16, 16);
@@ -1431,7 +1458,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawJungleLogSide(seed) {
+  drawJungleLogSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     for (let x = 0; x < 16; x++) {
       const shade = x % 3 === 0 ? -20 : 10;
@@ -1442,7 +1469,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawJungleLogTop(seed) {
+  drawJungleLogTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
       const dx = x - 7.5, dy = y - 7.5, d = Math.sqrt(dx * dx + dy * dy);
@@ -1452,7 +1479,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawAcaciaLogSide(seed) {
+  drawAcaciaLogSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     for (let x = 0; x < 16; x++) {
       const shade = x % 4 === 0 ? -18 : 12;
@@ -1463,7 +1490,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawAcaciaLogTop(seed) {
+  drawAcaciaLogTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
       const dx = x - 7.5, dy = y - 7.5, d = Math.sqrt(dx * dx + dy * dy);
@@ -1473,7 +1500,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawDarkOakLogSide(seed) {
+  drawDarkOakLogSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     for (let x = 0; x < 16; x++) {
       const shade = x % 3 === 0 ? -15 : 8;
@@ -1484,7 +1511,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawDarkOakLogTop(seed) {
+  drawDarkOakLogTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
       const dx = x - 7.5, dy = y - 7.5, d = Math.sqrt(dx * dx + dy * dy);
@@ -1494,7 +1521,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawMushroomStem(seed) {
+  drawMushroomStem(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#dcd5c5';
     ctx.fillRect(0, 0, 16, 16);
@@ -1510,7 +1537,7 @@ export class TextureAtlas {
     if (isRed) { ctx.fillRect(4, 4, 3, 3); ctx.fillRect(10, 8, 2, 2); }
     return canvas;
   }
-  drawQuartzTop(seed) {
+  drawQuartzTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#e8e8e8';
     ctx.fillRect(0, 0, 16, 16);
@@ -1518,13 +1545,13 @@ export class TextureAtlas {
     ctx.fillRect(2, 2, 12, 12);
     return canvas;
   }
-  drawQuartzBottom(seed) {
+  drawQuartzBottom(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#e8e8e8';
     ctx.fillRect(0, 0, 16, 16);
     return canvas;
   }
-  drawQuartzSide(seed) {
+  drawQuartzSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#e8e8e8';
     ctx.fillRect(0, 0, 16, 16);
@@ -1556,7 +1583,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawBasaltTop(seed) {
+  drawBasaltTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#3a3a3a';
     ctx.fillRect(0, 0, 16, 16);
@@ -1564,7 +1591,7 @@ export class TextureAtlas {
     ctx.fillRect(3, 3, 10, 10);
     return canvas;
   }
-  drawBasaltSide(seed) {
+  drawBasaltSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     for (let x = 0; x < 16; x++) {
       for (let y = 0; y < 16; y++) {
@@ -1585,7 +1612,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawDeepslateTop(seed) {
+  drawDeepslateTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#3a3a3e';
     ctx.fillRect(0, 0, 16, 16);
@@ -1593,7 +1620,7 @@ export class TextureAtlas {
     ctx.fillRect(5, 5, 6, 6);
     return canvas;
   }
-  drawDeepslateSide(seed) {
+  drawDeepslateSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) {
       const layer = y % 4 === 0 ? -15 : 5;
@@ -1602,13 +1629,13 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawSmoothSandstone(seed) {
+  drawSmoothSandstone(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#d0c0a0';
     ctx.fillRect(0, 0, 16, 16);
     return canvas;
   }
-  drawChiseledSandstoneTop(seed) {
+  drawChiseledSandstoneTop(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#d0c0a0';
     ctx.fillRect(0, 0, 16, 16);
@@ -1616,7 +1643,7 @@ export class TextureAtlas {
     ctx.fillRect(5, 5, 6, 6);
     return canvas;
   }
-  drawChiseledSandstoneSide(seed) {
+  drawChiseledSandstoneSide(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.fillStyle = '#d0c0a0';
     ctx.fillRect(0, 0, 16, 16);
@@ -1627,7 +1654,7 @@ export class TextureAtlas {
     ctx.fillRect(6, 6, 4, 4);
     return canvas;
   }
-  drawSeaLantern(seed) {
+  drawSeaLantern(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
       const v = 200 + Math.sin((x + y) * 0.8) * 20;
@@ -1648,7 +1675,7 @@ export class TextureAtlas {
     }
     return canvas;
   }
-  drawIronBars(seed) {
+  drawIronBars(_seed) {
     const { canvas, ctx } = this.createTileCanvas();
     ctx.clearRect(0, 0, 16, 16);
     ctx.fillStyle = '#a0a0a0';
@@ -1691,8 +1718,9 @@ export class TextureAtlas {
     this.cols = Math.ceil(Math.sqrt(count));
     this.rows = Math.ceil(count / this.cols);
 
-    const atlasWidth = this.cols * this.tileSize;
-    const atlasHeight = this.rows * this.tileSize;
+    const stride=32;
+    const atlasWidth = this.cols * stride;
+    const atlasHeight = this.rows * stride;
 
     const atlasCanvas = document.createElement('canvas');
     atlasCanvas.width = atlasWidth;
@@ -1703,10 +1731,13 @@ export class TextureAtlas {
     keys.forEach((key, index) => {
       const col = index % this.cols;
       const row = Math.floor(index / this.cols);
-      const px = col * this.tileSize;
-      const py = row * this.tileSize;
+      const px = col * stride+8;
+      const py = row * stride+8;
 
-      ctx.drawImage(this.textures[key], px, py);
+      // Replicated gutters isolate tiles through four mip levels.
+      for(const [dx,sx,w,sw] of [[-8,0,8,1],[0,0,16,16],[16,15,8,1]])
+        for(const [dy,sy,h,sh] of [[-8,0,8,1],[0,0,16,16],[16,15,8,1]])
+          ctx.drawImage(this.textures[key],sx,sy,sw,sh,px+dx,py+dy,w,h);
 
       // In Three.js UV space, (0,0) is bottom-left, (1,1) is top-right
       const u0 = px / atlasWidth;
@@ -1731,8 +1762,8 @@ export class TextureAtlas {
     // Create Three.js Texture with pixelated nearest filtering
     this.texture = new THREE.CanvasTexture(atlasCanvas);
     this.texture.magFilter = THREE.NearestFilter;
-    this.texture.minFilter = THREE.NearestFilter;
-    this.texture.generateMipmaps = false;
+    this.texture.minFilter = THREE.NearestMipmapLinearFilter;
+    this.texture.generateMipmaps = true;
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.needsUpdate = true;
   }
