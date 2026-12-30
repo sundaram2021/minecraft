@@ -1,4 +1,4 @@
-import { BLOCK_DEFS } from '../world/Blocks.js';
+import { BLOCK_DEFS, BLOCKS } from '../world/Blocks.js';
 import { chestManager } from '../world/ChestManager.js';
 import { furnaceManager } from '../world/FurnaceManager.js';
 import { worldStorage } from '../storage/WorldStorage.js';
@@ -7,7 +7,7 @@ import { itemAtlas } from '../crafting/ItemAtlas.js';
 export function snapshot(game) {
   const { player: p, cameraController: c, skybox, weather } = game;
   return {
-    version: 2,
+    version: 3,
     playerPos: { ...p.physics.position },
     yaw: c.yaw,
     pitch: c.pitch,
@@ -147,6 +147,7 @@ export function restore(game, s) {
     gameMode: s.gameMode,
     selectedHotbarIndex: s.selected ?? 0,
   });
+  if ((s.version ?? 1) < 3 && s.gameMode === 'survival') p.supplyTools();
   c.yaw = s.yaw ?? 0;
   c.pitch = s.pitch ?? -0.14;
   c.updateLook(0, 0);
@@ -156,6 +157,21 @@ export function restore(game, s) {
       if (typeof s.weather[key] === typeof game.weather[key]) game.weather[key] = s.weather[key];
   }
   cm.loadChunk(Math.floor(s.playerPos.x / 16), Math.floor(s.playerPos.z / 16));
+  // The v3 spawn ledge is one block higher along the old river bank.
+  const pos = p.physics.position;
+  if (
+    (s.version ?? 1) < 3 &&
+    pos.x >= 0 &&
+    pos.x < 6 &&
+    pos.z >= -5 &&
+    pos.z < -2 &&
+    pos.y >= 65 &&
+    pos.y < 67
+  ) {
+    const x = Math.floor(pos.x),
+      z = Math.floor(pos.z);
+    if (cm.getBlock(x, Math.floor(pos.y), z) === BLOCKS.GRASS) pos.y = Math.floor(pos.y) + 1;
+  }
   cm.update(p.physics.position);
   for (const d of s.drops ?? []) {
     const drop = game.spawnItemDrop(d.id, d.count, d.x, d.y, d.z, d);

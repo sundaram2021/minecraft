@@ -43,6 +43,8 @@ export class PlayerPhysics {
     // Constants
     this.gravity = -30.0;
     this.jumpForce = 8.6;
+    this.lastGrounded = 1;
+    this.jumpBuffer = 0;
     this.stepHeight = 0.6; // Auto-step climbing
   }
 
@@ -136,6 +138,9 @@ export class PlayerPhysics {
   // Update physics step
   update(dt, inputState, cameraYaw) {
     this.checkWater();
+    this.lastGrounded = this.onGround ? 0 : this.lastGrounded + dt;
+    this.jumpBuffer = inputState.jump ? 0.1 : Math.max(0, this.jumpBuffer - dt);
+    if (this.inWater || this.isFlying) this.lastGrounded = 1;
 
     this.isSprinting = inputState.sprint && inputState.forward && !this.isSneaking;
     this.isSneaking = inputState.sneak && this.onGround && !this.inWater && !this.isFlying;
@@ -171,7 +176,15 @@ export class PlayerPhysics {
 
     // Apply horizontal acceleration & ground/air friction
 
-    const friction = this.onGround ? 12.0 : this.inWater ? 8.0 : 3.0;
+    const friction = this.isFlying
+      ? 27
+      : this.onGround
+        ? moveDir.lengthSq()
+          ? 32
+          : 42
+        : this.inWater
+          ? 9
+          : 6;
 
     this.velocity.x += (moveDir.x * targetSpeed - this.velocity.x) * Math.min(1, friction * dt);
     this.velocity.z += (moveDir.z * targetSpeed - this.velocity.z) * Math.min(1, friction * dt);
@@ -181,7 +194,7 @@ export class PlayerPhysics {
       let flyY = 0;
       if (inputState.jump) flyY += this.flySpeed;
       if (inputState.sneak) flyY -= this.flySpeed;
-      this.velocity.y += (flyY - this.velocity.y) * Math.min(1, 10.0 * dt);
+      this.velocity.y += (flyY - this.velocity.y) * Math.min(1, 27 * dt);
     } else if (this.onLadder) {
       this.velocity.y *= 0.52; // sticky ladder
       if (inputState.jump) this.velocity.y = 3.2;
@@ -207,7 +220,9 @@ export class PlayerPhysics {
     } else {
       this.velocity.y += this.gravity * dt;
       this.velocity.y = Math.max(-42.0, this.velocity.y);
-      if (inputState.jump && this.onGround) {
+      if (this.jumpBuffer > 0 && this.lastGrounded < 0.075) {
+        this.jumpBuffer = 0;
+        this.lastGrounded = 1;
         let jump = this.jumpForce;
         if (this.onSoulSand) jump *= 0.62;
         else if (this.isSprinting) jump *= 1.08;

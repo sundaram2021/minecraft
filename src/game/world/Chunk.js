@@ -91,7 +91,7 @@ export class Chunk {
 
   dispose() {
     if (this.solidMesh) {
-      if (this.solidMesh.geometry) this.solidMesh.geometry.dispose();
+      this.solidMesh.sourceGeometry.dispose();
       this.solidMesh = null;
     }
     if (this.transparentMesh) {

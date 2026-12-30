@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      '@fontsource/jersey-10':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/pixelify-sans':
+        specifier: ^6.0.0
+        version: 6.0.0
       lucide-react:
         specifier: ^1.38.0
         version: 1.38.0(react@19.2.8)
@@ -41,6 +47,12 @@ importers:
         version: 8.2.2
 
 packages:
+
+  '@fontsource/jersey-10@6.0.0':
+    resolution: {integrity: sha512-sIXYDsjuZK6TGO6BvnAWdwU9l7CoE0okADkQ0mgxzFgHRXO8IACy0HJ3bcDGmRER0E0G+iLSTjoW1YbHJVQbBQ==}
+
+  '@fontsource/pixelify-sans@6.0.0':
+    resolution: {integrity: sha512-S/RBjutc/BphF1RreSKTKEVsaXadVdfmXqcyqiz6Z8+poy9X1dZfF57NkBMvu0JucjM9ItG6cnCObQcATNc1iQ==}
 
   '@oxc-project/types@0.147.0':
     resolution: {integrity: sha512-IJ3s6ltHLp45S0bh7phkX+gJO7A1Wuz2EaqpAhb8WjqDwbzMiWKHhyyT42tskaWjEYXtHtVCPpnBJVT9+dcRLg==}
@@ -506,6 +518,10 @@ packages:
         optional: true
 
 snapshots:
+
+  '@fontsource/jersey-10@6.0.0': {}
+
+  '@fontsource/pixelify-sans@6.0.0': {}
 
   '@oxc-project/types@0.147.0': {}
 

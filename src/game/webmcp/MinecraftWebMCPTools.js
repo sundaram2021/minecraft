@@ -912,13 +912,13 @@ export async function registerMinecraftWebMCPTools(modelContext, game) {
   await modelContext.registerTool({
     name: 'spawn_mob',
     title: 'Spawn Mob',
-    description: 'Spawns a creature/mob ("pig", "cow", "sheep", "chicken", "wolf", "fox", "zombie", "creeper", "skeleton", "spider", "enderman") at target coordinates or near player.',
+    description: 'Spawns a creature/mob ("pig", "cow", "sheep", "chicken", "wolf", "fox", "stag", "zombie", "creeper", "skeleton", "spider", "enderman") at target coordinates or near player.',
     inputSchema: {
       type: 'object',
       properties: {
         type: {
           type: 'string',
-          enum: ['pig', 'cow', 'sheep', 'chicken', 'wolf', 'fox', 'zombie', 'creeper', 'skeleton', 'spider', 'enderman'],
+          enum: ['pig', 'cow', 'sheep', 'chicken', 'wolf', 'fox', 'stag', 'zombie', 'creeper', 'skeleton', 'spider', 'enderman'],
           description: 'Type of mob to spawn.',
         },
         x: { type: 'number' },

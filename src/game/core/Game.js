@@ -40,17 +40,22 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
     this.scene.add(this.camera);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('webgl2', {
+      antialias: false,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    if (!context) throw Error('WebGL 2 required');
+    this.renderer = new THREE.WebGLRenderer({ canvas, context });
     this.renderer.setSize(innerWidth, innerHeight);
     this.scale = 1;
-    this.autoQuality = true;
+    this.autoQuality = false;
     const gl = this.renderer.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     this.software =
       info && /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
-    if (this.software) {
-      this.renderer.setPixelRatio((this.scale = 0.7));
-    }
+
     this.renderer.shadowMap.enabled = !this.software;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -93,7 +98,7 @@ export class Game {
     this.structureBuildTimer = null;
 
     // Performance Stats
-    this.fps = 60;
+    this.fps = 0;
     this.frameCount = 0;
     this.fpsTimer = performance.now();
 
@@ -168,14 +173,20 @@ export class Game {
       if (data) this.saveError = true;
       this.spawn();
       for (const [type, x, z] of [
-        ['fox', -2, -3],
-        ['sheep', 4, -3],
-        ['chicken', 2, -5],
+        ['fox', 2.39, -2.92],
+        ['sheep', 4.67, -3.66],
+        ['chicken', 0.63, -3.53],
         ['cow', -7, 1],
+        ['stag', 8, -9],
       ]) {
         this.chunkManager.loadChunk(Math.floor(x / 16), Math.floor(z / 16));
-        const mob = this.mobManager.spawnMob(type, x, this.worldGen.getHeight(x, z) + 1, z);
-        mob.yaw = type === 'fox' ? -2.45 : 2.1;
+        const mob = this.mobManager.spawnMob(
+          type,
+          x,
+          this.worldGen.getHeight(Math.floor(x), Math.floor(z)) + 1,
+          z,
+        );
+        mob.yaw = type === 'fox' ? 2.42 : 2.1;
         mob.group.rotation.y = mob.yaw;
       }
     }
@@ -203,6 +214,7 @@ export class Game {
   start(mode = this.player.gameMode, lock = true) {
     if (!['creative', 'survival'].includes(mode)) return;
     if (!this.started && !this.hasSave && mode === 'creative') {
+      this.player.inventory.fill(null);
       this.player.inventory.splice(
         0,
         9,
@@ -406,6 +418,11 @@ export class Game {
     };
 
     // Left Click in air: tool whoosh & arm swing
+    // Use all mouse motion preceding the click, even between two frames.
+    input.beforeAction = () => {
+      const { dx, dy } = input.consumeMouseDelta();
+      if (dx || dy) this.cameraController.updateLook(dx, dy);
+    };
     this.inputManager.onLeftClick = () => {
       if (
         this.isInventoryOpen ||
@@ -416,6 +433,7 @@ export class Game {
       )
         return;
       this.handViewModel.triggerSwing();
+      this.handleMining(0);
       sound.playToolSwing();
     };
 
@@ -792,9 +810,9 @@ export class Game {
   }
 
   spawnItemDrop(itemId, count, x, y, z, meta = {}) {
-    const vx = (Math.random() - 0.5) * 2.0;
+    const vx = (Math.random() - 0.5) * 1.35;
     const vy = 3.5;
-    const vz = (Math.random() - 0.5) * 2.0;
+    const vz = (Math.random() - 0.5) * 1.35;
     const drop = new ItemDrop(this.scene, this.chunkManager, itemId, count, x, y, z, vx, vy, vz);
     drop.durability = meta.durability;
     drop.maxDurability = meta.maxDurability;
@@ -817,12 +835,13 @@ export class Game {
       (v) => v.endsWith('_log'),
       (v) => v.endsWith('_planks'),
       (v) => v === 'crafting_table',
-      (v) => v.endsWith('_pickaxe'),
+      (v) => v === 'cobblestone',
       (v) => v === 'furnace',
       (v) => v === 'signal_lamp',
     ];
-    for (let i = this.progress; i < milestones.length; i++)
-      if (pack.some(milestones[i])) this.progress = i + 1;
+    if (this.player.gameMode === 'survival')
+      for (let i = this.progress; i < milestones.length; i++)
+        if (pack.some(milestones[i])) this.progress = i + 1;
     this.onUIUpdate({
       started: this.started,
       ready: this.ready,
@@ -982,7 +1001,7 @@ export class Game {
     const elapsed = Math.max(0, Math.min(0.5, (time - this.lastTime) / 1000));
     this.lastTime = time;
 
-    this.chunkManager.update(this.player.physics.position);
+    if (!this.started || this.busy) this.chunkManager.update(this.player.physics.position);
     if (!this.ready && this.chunkManager.chunks.size >= 12 && this.nearbyReady()) {
       this.ready = true;
       this.broadcastUI();
@@ -991,7 +1010,10 @@ export class Game {
     if (this.busy || document.hidden) this.movement.active?.cancel();
     if (document.hidden) return;
     if (!this.started) {
-      if (!this.ready || time - (this.lastPreview || 0) < 60) return;
+      if (!this.ready) return;
+      // Leave time for input, menus and the two streaming workers while
+      // the title camera drifts. Only gameplay requests every display frame.
+      if (time - (this.lastPreview ?? -Infinity) < 32) return;
       this.lastPreview = time;
       const pos = this.player.physics.position;
       for (const mob of this.mobManager.mobs) {
@@ -1000,10 +1022,10 @@ export class Game {
       }
       this.handViewModel.group.visible = false;
       this.camera.position.copy(pos);
-      this.camera.position.y += this.hasSave ? 1.62 : 4.35;
+      this.camera.position.y += this.hasSave ? 1.62 : 1.76;
       this.camera.rotation.set(
-        this.hasSave ? this.cameraController.pitch : 0.026,
-        this.hasSave ? this.cameraController.yaw : 0.13 + 0.045 * Math.sin(time * 0.00017),
+        this.hasSave ? this.cameraController.pitch : -0.061,
+        this.hasSave ? this.cameraController.yaw : -0.045 + 0.028 * Math.sin(time * 0.00017),
         0,
         'YXZ',
       );
@@ -1016,15 +1038,16 @@ export class Game {
       return;
     }
     this.handViewModel.group.visible = true;
-    this.frameCount++;
+    if (!this.busy) this.frameCount++;
+    else {
+      this.fpsTimer = time;
+      this.frameCount = 0;
+    }
     if (time - this.fpsTimer >= 1000) {
       this.fps = Math.max(1, Math.round((this.frameCount * 1000) / (time - this.fpsTimer)));
       this.frameCount = 0;
       this.fpsTimer = time;
       if (this.autoQuality && !this.busy) {
-        if (this.software && !this.manualRange && this.fps < 22 && this.chunkManager.renderDistance > 3)
-          this.chunkManager.renderDistance--;
-
         const next = Math.max(
           this.software ? 0.5 : 0.65,
           Math.min(1, this.scale + (this.fps < 38 ? -0.1 : this.fps > 57 ? 0.05 : 0)),
@@ -1033,8 +1056,6 @@ export class Game {
           this.scale = next;
           this.renderer.setPixelRatio(next);
         }
-        if (this.fps < 30 && !this.manualShadow && this.renderer.shadowMap.enabled)
-          this.renderer.shadowMap.enabled = false;
       }
       sound.ambience({
         rain: this.weather.isRaining,
@@ -1055,12 +1076,13 @@ export class Game {
       // 2. Player Movement & Physics
       const physics = this.player.physics;
       const wet = physics.inWater;
-      const n = Math.ceil(dt * 90);
+      const n = Math.max(1, Math.ceil(dt * 90));
       for (let i = 0; i < n; i++) {
         const move = this.movement.active;
-        this.player.update(dt / n, move?.keys || this.inputManager.keys, this.cameraController.yaw);
+        this.player.update(dt / n, move?.keys || this.inputManager.sampleKeys(), this.cameraController.yaw);
         move?.after(dt / n);
       }
+      this.chunkManager.update(physics.position);
       if (!wet && physics.inWater) {
         this.particleEngine.spawnWaterSplash(physics.position);
         sound.playFootstep('water');
@@ -1146,16 +1168,11 @@ export class Game {
         for (let dx = -6; dx <= 6; dx++)
           for (let dy = -2; dy <= 3; dy++)
             for (let dz = -6; dz <= 6; dz++) {
-              if (
-                this.chunkManager.getBlock(px + dx, py + dy, pz + dz) === BLOCKS.TORCH &&
-                Math.random() < 0.22
-              ) {
+              const block = this.chunkManager.getBlock(px + dx, py + dy, pz + dz);
+              if (block === BLOCKS.TORCH && Math.random() < 0.22) {
                 this.particleEngine.spawnTorchSmoke(px + dx, py + dy, pz + dz);
               }
-              if (
-                this.chunkManager.getBlock(px + dx, py + dy, pz + dz) === BLOCKS.LAVA &&
-                Math.random() < 0.12
-              ) {
+              if (block === BLOCKS.LAVA && Math.random() < 0.12) {
                 this.particleEngine.spawnLavaEmber(px + dx, py + dy, pz + dz);
               }
             }
@@ -1231,6 +1248,14 @@ export class Game {
 
   render() {
     this.chunkManager.solidMaterial.updateLights?.(this.skybox, this.lightEngine);
+    const map = this.renderer.shadowMap;
+    const shadows = map.enabled && (map.autoUpdate || map.needsUpdate);
+    const planes = this.chunkManager.prepare(this.camera, shadows);
+    this.mobManager.herd.update(
+      this.mobManager.mobs,
+      shadows ? null : planes,
+      map.enabled ? null : this.chunkManager,
+    );
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1278,7 +1303,6 @@ export class Game {
       this.player.physics.isFlying = false;
     }
     if (key === 'distance') {
-      this.manualRange = true;
       this.chunkManager.renderDistance = value;
     }
     if (key === 'fov') this.cameraController.baseFov = value;
@@ -1289,7 +1313,6 @@ export class Game {
       if (!value) this.renderer.setPixelRatio((this.scale = 1));
     }
     if (key === 'shadows') {
-      this.manualShadow = true;
       this.renderer.shadowMap.enabled = value;
       this.renderer.shadowMap.needsUpdate = true;
     }
@@ -1312,6 +1335,8 @@ export class Game {
     this.inputManager.dispose();
     this.chunkManager.dispose();
     this.mobManager.clear();
+    this.mobManager.herd.dispose();
+    this.handViewModel.dispose();
     this.arrows.dispose();
     this.modelContext?.dispose?.();
     this.scene.traverse((obj) => {

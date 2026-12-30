@@ -25,8 +25,12 @@ export class Fox extends Mob {
       const ear = box(this.head, amber, 0.14, 0.21, 0.12, s * 0.195, 0.29, 0.04);
       box(ear, dark, 0.14, 0.065, 0.12, 0, 0.13, 0);
       box(ear, cream, 0.075, 0.13, 0.02, 0, 0, -0.065);
+      box(this.head, cream, 0.095, 0.028, 0.04, s * 0.16, 0.096, -0.23);
+      box(this.head, cream, 0.018, 0.023, 0.02, s * 0.15, 0.032, -0.26);
       box(this.head, dark, 0.066, 0.078, 0.035, s * 0.16, 0.015, -0.234);
     }
+    box(this.body, cream, 0.375, 0.23, 0.18, 0, 0.01, -0.372);
+    box(this.body, cream, 0.22, 0.12, 0.17, 0, -0.146, -0.36);
     this.tail = box(this.group, amber, 0.25, 0.26, 0.62, 0, 0.64, 0.62);
     box(this.tail, cream, 0.25, 0.26, 0.22, 0, 0, 0.4);
     for (const [key, x, z] of [

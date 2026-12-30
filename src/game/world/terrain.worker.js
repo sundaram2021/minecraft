@@ -22,7 +22,13 @@ self.onmessage = ({ data }) => {
   }
   chunk.blocks = blocks;
   for (const [side, array] of Object.entries(neighbors)) {
-    chunk.neighbors[side] = Object.assign(Object.create(Chunk.prototype), { blocks: array, neighbors: {} });
+    const row = side === 'north' || side === 'south';
+    chunk.neighbors[side] = {
+      getBlock(x, y, z) {
+        const i = row ? x : z;
+        return i < 0 || i >= 16 ? 0 : (array[y * 16 + i] ?? 0);
+      },
+    };
   }
   const transfer = [];
   function pack(geo) {
@@ -33,5 +39,6 @@ self.onmessage = ({ data }) => {
     return attrs;
   }
   const { solidGeo, transGeo } = VoxelMesher.buildChunkGeometry(chunk, atlas);
+  if (solidGeo) transfer.push(solidGeo.userData.cells.buffer);
   self.postMessage({ solid: pack(solidGeo), water: pack(transGeo), range: solidGeo?.userData }, transfer);
 };

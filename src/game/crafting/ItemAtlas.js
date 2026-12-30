@@ -1,3 +1,4 @@
+import {fieldPattern} from './FieldTools.js'
 // Item Atlas: Procedural 2D pixel-art generator for all inventory items, tools, armor, food, and crafting items
 
 export class ItemAtlas {
@@ -26,21 +27,12 @@ export class ItemAtlas {
 
   init() {
     // Generate icons for all items
-    const materials = [
-      { name: 'wooden', bladeLight: [184, 148, 93], bladeDark: [130, 95, 50], stick: [105, 78, 44] },
-      { name: 'stone', bladeLight: [160, 160, 160], bladeDark: [90, 90, 90], stick: [105, 78, 44] },
-      { name: 'iron', bladeLight: [235, 235, 235], bladeDark: [150, 150, 155], stick: [105, 78, 44] },
-      { name: 'golden', bladeLight: [255, 235, 70], bladeDark: [195, 140, 20], stick: [105, 78, 44] },
-      { name: 'diamond', bladeLight: [92, 240, 240], bladeDark: [35, 150, 160], stick: [105, 78, 44] },
-    ];
-
-    materials.forEach((mat) => {
-      this.cache[`${mat.name}_pickaxe`] = this.drawPickaxe(mat);
-      this.cache[`${mat.name}_axe`] = this.drawAxe(mat);
-      this.cache[`${mat.name}_shovel`] = this.drawShovel(mat);
-      this.cache[`${mat.name}_sword`] = this.drawSword(mat);
-      this.cache[`${mat.name}_hoe`] = this.drawHoe(mat);
-    });
+    for (const tier of ['wooden','stone','iron','golden','diamond']){
+      for(const kind of ['pickaxe','axe','sword','shovel','hoe']){
+        const key=tier+'_'+kind
+        this.cache[key]=this.record(fieldPattern(key))
+      }
+    }
 
     // Materials / Items
     this.cache['stick'] = this.drawStick();
@@ -60,15 +52,15 @@ export class ItemAtlas {
     this.cache['cooked_porkchop'] = this.drawMeat(true);
     this.cache['raw_beef'] = this.drawBeef(false);
     this.cache['cooked_beef'] = this.drawBeef(true);
-    this.cache['torch'] = this.drawTorchItem();
+    this.cache['torch'] = this.record(fieldPattern('torch'));
     this.cache['shears'] = this.drawShears();
     this.cache['arrow'] = this.drawArrow();
-    this.cache['bow'] = this.drawBow();
+    this.cache['bow'] = this.record(fieldPattern('bow'));
     this.cache['lapis_lazuli'] = this.drawLapis();
     this.cache['raw_copper'] = this.drawRawCopper();
     this.cache['copper_ingot'] = this.drawIngot([200, 110, 60], [160, 80, 40]);
     this.cache['wheat'] = this.drawWheatItem();
-    this.cache['wheat_seeds'] = this.drawSeeds();
+    this.cache['wheat_seeds'] = this.record(fieldPattern('seeds'));
     this.cache['melon_slice'] = this.drawMelonSlice();
     this.cache['prismarine_crystals'] = this.drawPrismarineCrystals();
     this.cache['prismarine_shard'] = this.drawPrismarineShard();
@@ -81,115 +73,6 @@ export class ItemAtlas {
     this.cache['ender_pearl'] = this.drawEnderPearl();
     this.cache['bone'] = this.drawBone();
     this.cache['spider_eye'] = this.drawSpiderEye();
-  }
-
-  drawPickaxe(mat) {
-    const { canvas, ctx } = this.createCanvas(16, 16);
-    // Stick diagonal (from 3,12 to 10,5)
-    ctx.fillStyle = this.rgbToHex(...mat.stick);
-    for (let i = 0; i < 9; i++) {
-      ctx.fillRect(3 + i, 12 - i, 2, 2);
-    }
-
-    // Pickaxe head (curved top)
-    ctx.fillStyle = this.rgbToHex(...mat.bladeLight);
-    ctx.fillRect(8, 2, 6, 2);
-    ctx.fillRect(13, 3, 2, 4);
-    ctx.fillRect(6, 4, 3, 2);
-    ctx.fillRect(4, 7, 2, 3);
-    ctx.fillRect(2, 9, 2, 2);
-
-    ctx.fillStyle = this.rgbToHex(...mat.bladeDark);
-    ctx.fillRect(9, 3, 5, 1);
-    ctx.fillRect(12, 4, 1, 3);
-    ctx.fillRect(5, 5, 2, 2);
-    ctx.fillRect(3, 8, 1, 2);
-
-    return this.record(canvas);
-  }
-
-  drawSword(mat) {
-    const { canvas, ctx } = this.createCanvas(16, 16);
-    // Handle
-    ctx.fillStyle = this.rgbToHex(...mat.stick);
-    ctx.fillRect(2, 13, 2, 2);
-    ctx.fillRect(3, 12, 2, 2);
-
-    // Guard
-    ctx.fillStyle = this.rgbToHex(...mat.bladeDark);
-    ctx.fillRect(4, 10, 3, 2);
-    ctx.fillRect(2, 11, 2, 2);
-    ctx.fillRect(5, 9, 2, 2);
-
-    // Blade
-    ctx.fillStyle = this.rgbToHex(...mat.bladeLight);
-    for (let i = 0; i < 9; i++) {
-      ctx.fillRect(5 + i, 9 - i, 2, 2);
-    }
-    ctx.fillRect(13, 2, 1, 1);
-
-    ctx.fillStyle = this.rgbToHex(...mat.bladeDark);
-    for (let i = 0; i < 8; i++) {
-      ctx.fillRect(6 + i, 10 - i, 1, 1);
-    }
-
-    return this.record(canvas);
-  }
-
-  drawAxe(mat) {
-    const { canvas, ctx } = this.createCanvas(16, 16);
-    // Stick
-    ctx.fillStyle = this.rgbToHex(...mat.stick);
-    for (let i = 0; i < 10; i++) {
-      ctx.fillRect(3 + i, 13 - i, 2, 2);
-    }
-
-    // Axe head blade
-    ctx.fillStyle = this.rgbToHex(...mat.bladeLight);
-    ctx.fillRect(8, 2, 5, 4);
-    ctx.fillRect(11, 3, 3, 4);
-    ctx.fillRect(7, 5, 3, 4);
-
-    ctx.fillStyle = this.rgbToHex(...mat.bladeDark);
-    ctx.fillRect(9, 3, 3, 2);
-    ctx.fillRect(12, 4, 2, 3);
-    ctx.fillRect(8, 6, 2, 2);
-
-    return this.record(canvas);
-  }
-
-  drawShovel(mat) {
-    const { canvas, ctx } = this.createCanvas(16, 16);
-    // Stick
-    ctx.fillStyle = this.rgbToHex(...mat.stick);
-    for (let i = 0; i < 10; i++) {
-      ctx.fillRect(3 + i, 13 - i, 2, 2);
-    }
-
-    // Shovel head
-    ctx.fillStyle = this.rgbToHex(...mat.bladeLight);
-    ctx.fillRect(10, 2, 4, 4);
-    ctx.fillRect(12, 1, 3, 3);
-
-    ctx.fillStyle = this.rgbToHex(...mat.bladeDark);
-    ctx.fillRect(11, 3, 3, 3);
-
-    return this.record(canvas);
-  }
-
-  drawHoe(mat) {
-    const { canvas, ctx } = this.createCanvas(16, 16);
-    ctx.fillStyle = this.rgbToHex(...mat.stick);
-    for (let i = 0; i < 10; i++) {
-      ctx.fillRect(3 + i, 13 - i, 2, 2);
-    }
-    ctx.fillStyle = this.rgbToHex(...mat.bladeLight);
-    ctx.fillRect(9, 2, 5, 3);
-    ctx.fillRect(7, 4, 3, 2);
-
-    ctx.fillStyle = this.rgbToHex(...mat.bladeDark);
-    ctx.fillRect(10, 3, 4, 1);
-    return this.record(canvas);
   }
 
   drawStick() {
@@ -395,18 +278,7 @@ export class ItemAtlas {
     return this.record(canvas);
   }
 
-  drawTorchItem() {
-    const { canvas, ctx } = this.createCanvas(16, 16);
-    ctx.fillStyle = '#654321';
-    ctx.fillRect(7, 6, 2, 9);
-    ctx.fillStyle = '#222222';
-    ctx.fillRect(7, 4, 2, 2);
-    ctx.fillStyle = '#ffcc00';
-    ctx.fillRect(6, 1, 4, 4);
-    ctx.fillStyle = '#ff6600';
-    ctx.fillRect(7, 2, 2, 2);
-    return this.record(canvas);
-  }
+
 
   drawShears() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -437,20 +309,7 @@ export class ItemAtlas {
     return this.record(canvas);
   }
 
-  drawBow() {
-    const { canvas, ctx } = this.createCanvas(16, 16);
-    ctx.fillStyle = '#8b5a2b';
-    ctx.fillRect(3, 4, 2, 8);
-    ctx.fillRect(5, 2, 3, 2);
-    ctx.fillRect(5, 12, 3, 2);
-    ctx.fillRect(8, 1, 4, 2);
-    ctx.fillRect(8, 13, 4, 2);
 
-    // String
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(12, 3, 1, 10);
-    return this.record(canvas);
-  }
 
   drawLapis() {
     const { canvas, ctx } = this.createCanvas(16, 16);
@@ -481,16 +340,7 @@ export class ItemAtlas {
     ctx.fillRect(6, 10, 4, 2);
     return this.record(canvas);
   }
-  drawSeeds() {
-    const { canvas, ctx } = this.createCanvas(16, 16);
-    ctx.fillStyle = '#7a5a2a';
-    ctx.fillRect(7, 7, 2, 2);
-    ctx.fillRect(6, 8, 2, 2);
-    ctx.fillRect(8, 8, 2, 2);
-    ctx.fillStyle = '#a67c3a';
-    ctx.fillRect(7, 7, 1, 1);
-    return this.record(canvas);
-  }
+
   drawMelonSlice() {
     const { canvas, ctx } = this.createCanvas(16, 16);
     ctx.fillStyle = '#5aaa2a';

@@ -37,7 +37,12 @@ export class InputManager {
     this.onMiddleClick = null;
 
     this.isPointerLocked = false;
-    this.lastSpaceTime = 0;
+    this.lastSpaceTime = -Infinity;
+    this.lastForward = -Infinity;
+    this.tapSprint = false;
+    this.jumpUntil = 0;
+    this.sampled = {};
+    this.taps = new Map();
 
     this.bindEvents();
   }
@@ -94,7 +99,29 @@ export class InputManager {
     } catch {}
   }
 
+  sampleKeys() {
+    const keys = this.sampled;
+    Object.assign(keys, this.keys);
+    // A tap may begin and finish between display frames. Keep one
+    // physics step of it, without latching the key after release.
+    if (this.taps.size) {
+      const now = performance.now();
+      for (const [key, until] of this.taps) if (now < until) keys[key] = true;
+      this.taps.clear();
+    }
+    keys.sprint ||= this.tapSprint;
+    if (this.jumpUntil) {
+      if (performance.now() < this.jumpUntil) keys.jump = true;
+      this.jumpUntil = 0;
+    }
+    return keys;
+  }
+
   resetTransientState() {
+    this.taps.clear();
+    this.tapSprint = false;
+    this.jumpUntil = 0;
+    this.lastForward = this.lastSpaceTime = -Infinity;
     Object.keys(this.keys).forEach((key) => {
       this.keys[key] = false;
     });
@@ -155,8 +182,8 @@ export class InputManager {
     }
 
     // Hotbar keys 1-9
-    if (e.key >= '1' && e.key <= '9') {
-      const slotIndex = parseInt(e.key, 10) - 1;
+    if (/^(Digit|Numpad)[1-9]$/.test(code)) {
+      const slotIndex = Number(code.at(-1)) - 1;
       if (this.onHotbarSelect) this.onHotbarSelect(slotIndex);
       return;
     }
@@ -175,21 +202,32 @@ export class InputManager {
         if (this.onFlyToggle) this.onFlyToggle();
       }
       this.lastSpaceTime = now;
+      this.jumpUntil = now + 180;
     }
 
     // Movement keys
-    if (code === 'KeyW' || code === 'ArrowUp') this.keys.forward = true;
-    if (code === 'KeyS' || code === 'ArrowDown') this.keys.backward = true;
-    if (code === 'KeyA' || code === 'ArrowLeft') this.keys.left = true;
-    if (code === 'KeyD' || code === 'ArrowRight') this.keys.right = true;
+    if (code === 'KeyW' || code === 'ArrowUp') {
+      const now = performance.now();
+      this.tapSprint = now - this.lastForward < 260;
+      this.lastForward = now;
+      this.press('forward');
+    }
+    if (code === 'KeyS' || code === 'ArrowDown') this.press('backward');
+    if (code === 'KeyA' || code === 'ArrowLeft') this.press('left');
+    if (code === 'KeyD' || code === 'ArrowRight') this.press('right');
     if (code === 'Space') this.keys.jump = true;
     if (code === 'ShiftLeft' || code === 'ShiftRight') this.keys.sneak = true;
     if (code === 'ControlLeft' || code === 'ControlRight' || code === 'KeyV') this.keys.sprint = true;
   }
 
+  press(key) {
+    this.keys[key] = true;
+    this.taps.set(key, performance.now() + 160);
+  }
+
   handleKeyUp(e) {
     const code = e.code;
-    if (code === 'KeyW' || code === 'ArrowUp') this.keys.forward = false;
+    if (code === 'KeyW' || code === 'ArrowUp') this.tapSprint = this.keys.forward = false;
     if (code === 'KeyS' || code === 'ArrowDown') this.keys.backward = false;
     if (code === 'KeyA' || code === 'ArrowLeft') this.keys.left = false;
     if (code === 'KeyD' || code === 'ArrowRight') this.keys.right = false;
@@ -220,6 +258,7 @@ export class InputManager {
       this.requestPointerLock();
     }
 
+    this.beforeAction?.();
     if (e.button === 0) {
       this.mouseButtons.left = true;
       if (this.onLeftClick) this.onLeftClick();

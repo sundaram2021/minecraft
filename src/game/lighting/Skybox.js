@@ -49,9 +49,11 @@ export class Skybox {
         vec3 u=normalize(cross(sun,vec3(0.,1.,0.)));
         vec2 p=abs(vec2(dot(v,u),dot(v,cross(u,sun))));
         float r=max(p.x,p.y);
-        vec2 s=floor(v.xz/(y+.25)*160.);
-        float star=fract(sin(dot(s,vec2(13.32,51.97)))*48231.);
-        if(star>.998&&y>.1)c+=.8*(1.-day);
+        if(day<1.&&y>.1){
+          vec2 s=floor(v.xz/(y+.25)*160.);
+          float star=fract(sin(dot(s,vec2(13.32,51.97)))*48231.);
+          if(star>.998)c+=.8*(1.-day);
+        }
         if(r<.057)c=dot(v,sun)>0.?vec3(1.,.99,.76):vec3(.86,.95,1.);
         else if(r<.073)c+=.11;
         gl_FragColor=vec4(c,1.);
@@ -59,7 +61,9 @@ export class Skybox {
       }`,
       }),
     );
-    this.dome.renderOrder = -10;
+    // Opaque geometry already fills most of the frame. Let depth rejection
+    // skip the sky shader behind it before drawing water and glass.
+    this.dome.renderOrder = 20;
     scene.add(this.dome);
     const clouds = new THREE.InstancedMesh(
       new THREE.BoxGeometry(),

@@ -43,7 +43,9 @@ export function terrainLight(map) {
       uniform sampler2D tile;
       void main(){
         vec4 texel=texture2D(tile,tileUV);
+        #ifdef CUTOUT
         if(texel.a<.45)discard;
+        #endif
         gl_FragColor=vec4(texel.rgb*lit,1.);
         #include <colorspace_fragment>
         #include <fog_fragment>

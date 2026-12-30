@@ -77,7 +77,11 @@ export class ItemDrop {
     const target = playerPos.clone();
     target.y += 0.78;
     const dist = this.position.distanceTo(target);
-    if (dist < 2.4 && this.age > 0.24) {
+    // Once in reach, finish the pull even when the player is sprinting
+    // past the drop. Avoid snapping back onto the ledge it came from.
+    if (dist < 2.85 && this.age > 0.24) this.attracted = true;
+    if (dist > 3.5) this.attracted = false;
+    if (this.attracted) {
       this.position.lerp(target, 1 - Math.exp(-12 * dt));
       this.velocity.set(0, 0, 0);
       if (
@@ -108,11 +112,12 @@ export class ItemDrop {
       Math.floor(this.position.z),
     );
     const def = getBlockDef(blockBelow);
-    if (def.solid) {
+    if (!this.attracted && def.solid) {
       this.position.y = Math.floor(this.position.y - 0.1) + 1.1;
       this.velocity.y = 0;
-      this.velocity.x *= 0.7;
-      this.velocity.z *= 0.7;
+      const friction = Math.exp(-29 * dt);
+      this.velocity.x *= friction;
+      this.velocity.z *= friction;
       this.onGround = true;
     } else {
       this.onGround = false;

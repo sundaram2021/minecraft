@@ -14,6 +14,18 @@ module.exports = async function harvest(page) {
   const before = (await call('list_inventory')).items;
   assert.equal(before[0].name, 'wooden_axe');
   assert.ok(!before.some((s) => s.name === 'oak_log'));
+  const icons = page.locator('.hotbar .slot img');
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.hotbar .slot img')].filter(
+        (img) => img.naturalWidth > 0 && img.width >= 40,
+      ).length === 9,
+  );
+  assert.equal(await icons.count(), 9);
+  await page.keyboard.press('2');
+  await page.waitForFunction(() => game.handViewModel.currentSlot?.id === 'wooden_pickaxe');
+  await page.keyboard.press('1');
+  await page.waitForFunction(() => game.handViewModel.currentSlot?.id === 'wooden_axe');
   await aim();
   assert.equal((await call('get_target_block')).block.name, 'oak_log');
   await page.mouse.down();

@@ -74,8 +74,8 @@ async function stress(page) {
     frames.sort((a, b) => a - b);
     return {
       renderer: game.software ? 'software' : 'hardware',
-      width: innerWidth,
-      height: innerHeight,
+      width: game.renderer.domElement.width,
+      height: game.renderer.domElement.height,
       mobs,
       render,
       editUndoMedianMs: times[6],

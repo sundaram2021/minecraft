@@ -1,3 +1,4 @@
+import { cameraPlanes, prepareDraw } from './Visibility.js';
 import { terrainLight } from '../lighting/TerrainLight.js';
 import * as THREE from 'three';
 import { Chunk } from './Chunk.js';
@@ -38,7 +39,13 @@ export class ChunkManager {
     this.visible = new Set();
     this.solidMaterial = software
       ? terrainLight(textureAtlas.texture)
-      : new THREE.MeshLambertMaterial({ map: textureAtlas.texture, vertexColors: true, alphaTest: 0.45 });
+      : new THREE.MeshLambertMaterial({ map: textureAtlas.texture, vertexColors: true, alphaTest: 0 });
+    this.cutoutMaterial = this.solidMaterial.clone();
+    if (software) {
+      this.cutoutMaterial.uniforms = this.solidMaterial.uniforms;
+      this.cutoutMaterial.defines = { CUTOUT: 1 };
+    } else this.cutoutMaterial.alphaTest = 0.45;
+    this.materials = [this.solidMaterial, this.cutoutMaterial];
     // World-space ripples have no tile seam, texture uploads or CPU animation.
     this.waterMaterial = new THREE.MeshBasicMaterial({
       color: 0x2eb7be,
@@ -71,6 +78,19 @@ export class ChunkManager {
       this.worker = new Worker(new URL('./terrain.worker.js', import.meta.url), { type: 'module' });
       this.worker.postMessage({ atlas: textureAtlas.uvMap });
       this.worker.onmessage = ({ data }) => this.finish(data);
+      // Generation and meshing can run concurrently. A long generation job
+      // must not delay the result of a nearby edit.
+      this.generator = new Worker(new URL('./terrain.worker.js', import.meta.url), { type: 'module' });
+      this.generator.onmessage = ({ data }) => {
+        const item = this.generating;
+        this.generating = null;
+        if (!item || !this.generator) return;
+        if (this.visible.has(item.key) && !this.chunks.has(item.key)) {
+          this.attach(Object.assign(new Chunk(item.cx, item.cz), { blocks: data.blocks }));
+        }
+        this.pump();
+      };
+      this.generator.onerror = () => this.fallback();
       this.worker.onerror = () => this.fallback();
     } catch {
       this.fallback();
@@ -78,10 +98,13 @@ export class ChunkManager {
   }
 
   fallback() {
+    this.generator?.terminate();
+    this.generating = null;
+    this.generator = null;
     this.worker?.terminate();
     this.worker = null;
-    if (this.job?.chunk) this.dirty.add(this.job.chunk);
-    this.job = null;
+    if (this.meshing) this.dirty.add(this.meshing.chunk);
+    this.meshing = null;
     this.center = null;
   }
 
@@ -168,7 +191,7 @@ export class ChunkManager {
       if (!other) continue;
       chunk.neighbors[side] = other;
       other.neighbors[opposite] = chunk;
-      if (other.solidMesh || this.job?.chunk === other) this.dirty.add(other);
+      if (other.solidMesh || this.meshing?.chunk === other) this.dirty.add(other);
     }
     this.dirty.add(chunk);
     this.onLoad?.(chunk);
@@ -226,39 +249,59 @@ export class ChunkManager {
     const replace = (key, geo, material) => {
       const old = chunk[key];
       old?.removeFromParent();
-      old?.geometry.dispose();
+      old?.sourceGeometry.dispose();
       chunk[key] = null;
       if (!geo) return;
       const mesh = new THREE.Mesh(geo, material);
+      mesh.sourceGeometry = geo;
+      mesh.matrixAutoUpdate = false;
       mesh.receiveShadow = key === 'solidMesh';
       mesh.castShadow = key === 'solidMesh';
       chunk[key] = mesh;
       this.scene.add(mesh);
     };
-    replace('solidMesh', solid, this.solidMaterial);
+    replace('solidMesh', solid, this.materials);
     replace('transparentMesh', water, this.waterMaterial);
     chunk.needsRebuild = this.dirty.has(chunk);
   }
 
+  get job() {
+    return this.meshing || this.generating;
+  }
+
   finish(data) {
-    const { chunk, cx, cz, key } = this.job;
-    this.job = null;
-    if (!this.visible.has(key)) {
-      if (chunk && this.chunks.get(key) === chunk) this.dirty.add(chunk);
-      return;
+    const work = this.meshing;
+    this.meshing = null;
+    if (!work || !this.worker) return;
+    const { chunk, key } = work;
+    if (this.chunks.get(key) === chunk) {
+      if (!this.visible.has(key)) this.dirty.add(chunk);
+      else this.install(chunk, unpack(data.solid, data.range), unpack(data.water));
     }
-    if (!chunk) {
-      if (!this.chunks.has(key)) this.attach(Object.assign(new Chunk(cx, cz), { blocks: data.blocks }));
-    } else if (this.chunks.get(key) === chunk) {
-      this.install(chunk, unpack(data.solid, data.range), unpack(data.water));
-    }
-    if (this.worker) this.pump();
+    this.pump();
   }
 
   pump() {
-    if (this.job) return;
-    while (this.needed.length && this.chunks.has(this.needed[0].key)) this.needed.shift();
-    // Batch generation in rings. Finish nearby meshes first and coalesce rapid edits.
+    if (this.needed.length && !this.generating) {
+      let item;
+      while (this.needed.length) {
+        const next = this.needed.shift();
+        if (!this.chunks.has(next.key)) {
+          item = next;
+          break;
+        }
+      }
+      if (item) {
+        if (this.generator) {
+          this.generating = item;
+          this.generator.postMessage(item);
+        } else {
+          this.loadChunk(item.cx, item.cz);
+          return;
+        }
+      }
+    }
+    if (this.meshing) return;
     let next;
     for (const chunk of this.dirty) {
       if (!this.visible.has(chunk.key)) continue;
@@ -266,43 +309,54 @@ export class ChunkManager {
         next = chunk;
         break;
       }
-      if (!next && (!this.needed.length || Object.values(chunk.neighbors).every(Boolean))) next = chunk;
+      if (
+        !next &&
+        (!(this.needed.length || this.generating) || Object.values(chunk.neighbors).every(Boolean))
+      )
+        next = chunk;
     }
-    if (next) {
-      this.dirty.delete(next);
-      next.needsRebuild = false;
-      if (!this.worker) {
-        const { solidGeo, transGeo } = VoxelMesher.buildChunkGeometry(next, textureAtlas.uvMap);
-        this.install(next, solidGeo, transGeo);
-        return;
-      }
-      this.job = { chunk: next, key: next.key };
-      const neighbors = {};
-      for (const [side, n] of Object.entries(next.neighbors)) if (n) neighbors[side] = n.blocks;
-      this.worker.postMessage({ cx: next.cx, cz: next.cz, blocks: next.blocks, neighbors });
-    } else if (this.needed.length) {
-      const item = this.needed.shift();
-      if (!this.worker) {
-        this.loadChunk(item.cx, item.cz);
-        return;
-      }
-      this.job = item;
-      this.worker.postMessage(item);
+    if (!next) return;
+    this.dirty.delete(next);
+    next.needsRebuild = false;
+    if (!this.worker) {
+      const { solidGeo, transGeo } = VoxelMesher.buildChunkGeometry(next, textureAtlas.uvMap);
+      this.install(next, solidGeo, transGeo);
+      return;
     }
+    this.meshing = { chunk: next, key: next.key };
+    const neighbors = {};
+    const transfers = [];
+    for (const [side, neighbor] of Object.entries(next.neighbors)) {
+      if (!neighbor) continue;
+      // A mesh reads only the border of each neighbour. Transfer the four
+      // 16-by-height strips instead of cloning four complete chunk arrays.
+      const edge = new Uint16Array(WORLD_HEIGHT * 16);
+      const row = side === 'north' || side === 'south';
+      const start = side === 'north' ? 240 : side === 'west' ? 15 : 0;
+      const step = row ? 1 : 16;
+      for (let y = 0; y < WORLD_HEIGHT; y++) {
+        const base = y * 256 + start;
+        for (let i = 0; i < 16; i++) edge[y * 16 + i] = neighbor.blocks[base + i * step];
+      }
+      neighbors[side] = edge;
+      transfers.push(edge.buffer);
+    }
+    this.worker.postMessage({ cx: next.cx, cz: next.cz, blocks: next.blocks, neighbors }, transfers);
   }
 
   update(pos) {
     this.plan(pos);
     this.pump();
     for (const chunk of this.chunks.values()) {
-      const geo = chunk.solidMesh?.geometry;
+      const geo = chunk.solidMesh?.sourceGeometry;
       if (!geo) continue;
       const { buried, cut, maxY, grassEnd } = geo.userData;
       const distance = (pos.x - chunk.cx * 16 - 8) ** 2 + (pos.z - chunk.cz * 16 - 8) ** 2;
       const surface = pos.y > cut + 3;
       const start = surface ? (distance > 38 * 38 ? grassEnd : buried) : 0;
-      if (geo.drawRange.start !== start || !geo.boundingSphere) {
-        geo.setDrawRange(start, geo.index.count - start);
+      geo.startAt = start;
+      if (geo.surface !== surface) {
+        geo.surface = surface;
         const low = surface ? cut : 0;
         geo.boundingSphere = new THREE.Sphere(
           new THREE.Vector3(chunk.cx * 16 + 8, (low + maxY) / 2, chunk.cz * 16 + 8),
@@ -316,10 +370,31 @@ export class ChunkManager {
     if (this.chunks.size > this.visible.size + 40) this.trim(Math.floor(pos.x / 16), Math.floor(pos.z / 16));
   }
 
+  prepare(camera, shadows) {
+    const planes = cameraPlanes(camera);
+    for (const chunk of this.chunks.values()) {
+      const mesh = chunk.solidMesh;
+      if (!mesh?.visible) continue;
+      const geo = mesh.sourceGeometry;
+      const sphere = geo.boundingSphere;
+      if (!sphere) {
+        mesh.visible = false;
+        continue;
+      }
+      if (!shadows && planes.some((p) => p.distanceToPoint(sphere.center) < -sphere.radius)) continue;
+      mesh.geometry = prepareDraw(geo, geo.startAt, camera.position, planes, shadows);
+    }
+    return planes;
+  }
+
   dispose() {
+    this.generator?.terminate();
+    this.generating = null;
+    this.generator = null;
     this.worker?.terminate();
     for (const chunk of this.chunks.values()) this.unload(chunk);
     this.solidMaterial.dispose();
+    this.cutoutMaterial.dispose();
     this.waterMaterial.dispose();
   }
 }

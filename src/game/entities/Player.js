@@ -32,10 +32,24 @@ export class Player {
     this.inventory = new Array(36).fill(null);
     this.selectedHotbarIndex = 0;
 
-    this.inventory[0]=stack('wooden_axe');
-    this.inventory[1]=stack(BLOCKS.TORCH,4);
-    this.inventory[2]=stack('apple',3);
-    this.inventory[3]=stack('wheat_seeds',3);
+    this.inventory[0] = stack('wooden_axe');
+    this.supplyTools();
+    this.inventory[6] = stack(BLOCKS.TORCH, 4);
+    this.inventory[7] = stack('apple', 3);
+    this.inventory[8] = stack('wheat_seeds', 3);
+  }
+
+  // Also used once when upgrading old survival saves. Never replace a player's items.
+  supplyTools() {
+    for (const id of ['wooden_axe', 'wooden_pickaxe', 'wooden_sword', 'wooden_shovel', 'wooden_hoe', 'bow']) {
+      const type = id.split('_').pop();
+      if (!this.inventory.some((s) => s && (s.id === type || String(s.id).endsWith('_' + type))))
+        insert(this.inventory, stack(id));
+    }
+    if (!this.inventory.some((s) => s?.id === 'arrow')) {
+      if (!this.inventory[9]) this.inventory[9] = stack('arrow', 12);
+      else insert(this.inventory, stack('arrow', 12));
+    }
   }
 
   getSelectedSlot() {
@@ -43,7 +57,7 @@ export class Player {
   }
 
   takeDamage(amount, cause = 'Unknown', knockbackDir = null) {
-    if (this.gameMode === 'creative' || this.health <= 0 || this.hurtTimer>0) return;
+    if (this.gameMode === 'creative' || this.health <= 0 || this.hurtTimer > 0) return;
 
     this.health = Math.max(0, this.health - amount);
     this.hurtTimer = 0.4;
@@ -79,7 +93,7 @@ export class Player {
 
   // Add item to inventory (stacks up to 64)
   addItem(itemId, count = 1) {
-    return insert(this.inventory,{...stack(itemId),count});
+    return insert(this.inventory, { ...stack(itemId), count });
   }
 
   // Remove count of selected item or decrement tool durability
@@ -111,7 +125,7 @@ export class Player {
       this.hurtTimer -= dt;
     }
 
-    if (this.physics.inWater || this.physics.isFlying) this.wasInAir=false;
+    if (this.physics.inWater || this.physics.isFlying) this.wasInAir = false;
     if (this.gameMode === 'creative') {
       this.health = 20;
       this.hunger = 20;
@@ -153,15 +167,16 @@ export class Player {
     }
 
     // 3. Hunger & Natural Regeneration
-    this.hungerTimer += dt * (this.physics.isSprinting?3:this.physics.inWater?2:1);
+    this.hungerTimer += dt * (this.physics.isSprinting ? 3 : this.physics.inWater ? 2 : 1);
     if (this.hungerTimer >= 52.0) {
       // Natural hunger drain
       this.hungerTimer = 0;
-      if(this.hunger>0)this.hunger--;else this.takeDamage(2,"Starvation");
+      if (this.hunger > 0) this.hunger--;
+      else this.takeDamage(2, 'Starvation');
     }
 
     // Health regen when hunger is >= 18
-    if (this.health>0 && this.hunger >= 18 && this.health < this.maxHealth) {
+    if (this.health > 0 && this.hunger >= 18 && this.health < this.maxHealth) {
       this.regenTimer += dt;
       if (this.regenTimer >= 4.0) {
         this.heal(1);
@@ -174,7 +189,10 @@ export class Player {
     this.health = 20;
     this.hunger = 20;
     this.oxygen = 20;
-    this.wasInAir=false; this.peakAirY=spawnPos.y; this.hurtTimer=1; this.hungerTimer=0;
+    this.wasInAir = false;
+    this.peakAirY = spawnPos.y;
+    this.hurtTimer = 1;
+    this.hungerTimer = 0;
     this.physics.position.copy(spawnPos);
     this.physics.velocity.set(0, 0, 0);
   }

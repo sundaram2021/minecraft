@@ -211,3 +211,84 @@ test('the player can swim from the riverbed onto a one-block bank and recover ox
   assert.ok(!p.inWater);
   assert.equal(player.oxygen, 20);
 });
+
+test('the field kit is usable, and upgrades never replace earned equipment', () => {
+  const player = new Player({});
+  assert.deepEqual(
+    player.inventory.slice(0, 9).map((s) => s?.id),
+    [
+      'wooden_axe',
+      'wooden_pickaxe',
+      'wooden_sword',
+      'wooden_shovel',
+      'wooden_hoe',
+      'bow',
+      B.TORCH,
+      'apple',
+      'wheat_seeds',
+    ],
+  );
+  for (const item of player.inventory.slice(0, 6)) assert.ok(item.durability > 0, item.id);
+  assert.deepEqual(player.inventory[9], stack('arrow', 12));
+  player.inventory = pack();
+  player.inventory[0] = stack('iron_pickaxe');
+  player.inventory[0].durability--;
+  player.inventory[2] = stack('apple', 3);
+  const before = structuredClone(player.inventory);
+  player.supplyTools();
+  assert.deepEqual(player.inventory[0], before[0]);
+  assert.deepEqual(player.inventory[2], before[2]);
+  assert.ok(!player.inventory.some((s) => s?.id === 'wooden_pickaxe'));
+  const granted = structuredClone(player.inventory);
+  player.supplyTools();
+  assert.deepEqual(player.inventory, granted);
+  player.inventory = pack().fill(stack(B.STONE, 64));
+  player.supplyTools();
+  assert.deepEqual(player.inventory, pack().fill(stack(B.STONE, 64)));
+});
+
+test('walking starts and stops within a handful of frames, and short jumps are buffered', () => {
+  const p = new Player({ getBlock: (_x, y) => (y < 66 ? B.STONE : B.AIR) }).physics;
+  p.position.set(0.5, 66, 0.5);
+  const tick = (keys = {}) => p.update(1 / 90, keys, 0);
+  tick();
+  for (let i = 0; i < 6; i++) tick({ forward: true });
+  assert.ok(-p.velocity.z > p.walkSpeed * 0.9);
+  for (let i = 0; i < 6; i++) tick();
+  assert.ok(Math.abs(p.velocity.z) < 0.2);
+  p.position.y = 66.04;
+  p.onGround = false;
+  p.lastGrounded = 0.5;
+  p.velocity.y = -2;
+  tick({ jump: true });
+  for (let i = 0; i < 5; i++) tick();
+  assert.ok(p.velocity.y > 5);
+});
+
+test('a tap between frames survives for one step and blur clears pending input', async () => {
+  const { InputManager } = await import('../src/game/core/InputManager.js');
+  class TestInput extends InputManager {
+    bindEvents() {}
+  }
+  const input = new TestInput();
+  input.started = input.active = () => true;
+  const tap = (code) => {
+    input.handleKeyDown({ code, target: {}, preventDefault() {} });
+    input.handleKeyUp({ code });
+  };
+  tap('KeyW');
+  tap('Space');
+  const first = { ...input.sampleKeys() };
+  assert.ok(first.forward && first.jump);
+  assert.ok(!input.sampleKeys().forward && !input.sampleKeys().jump);
+  input.handleKeyDown({ code: 'KeyW', target: {} });
+  assert.ok(input.sampleKeys().sprint);
+  tap('KeyD');
+  input.resetTransientState();
+  assert.ok(!Object.values(input.sampleKeys()).some(Boolean));
+  const slots = [];
+  input.onHotbarSelect = (i) => slots.push(i);
+  tap('Digit8');
+  tap('Numpad3');
+  assert.deepEqual(slots, [7, 2]);
+});

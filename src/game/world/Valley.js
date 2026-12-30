@@ -28,6 +28,8 @@ export function valleyHeight(x, z, base, noise) {
     const w = Math.min(1, (12 - Math.abs(x)) / 6, (z + 9) / 4, (7 - z) / 4);
     y += (66 + Math.min(0, (z + 2) * 0.7) - y) * w;
   }
+  // A level grassy lip at the edge of the initial clearing.
+  if(x>=0 && x<=5 && z>=-5 && z<=-3)y=Math.max(y,z===-5?65:66)
   const shelf = Math.max(0, Math.min(1, (15 - Math.hypot(x - 20, z + 38)) / 9));
   y += (72 - y) * shelf;
   const t = Math.min(1, Math.max(0, (d - 70) / 34));

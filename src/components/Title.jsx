@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { Rune } from './Rune.jsx';
+import { itemAtlas } from '../game/crafting/ItemAtlas.js';
+import { useEffect, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -6,12 +8,6 @@ import {
   VolumeX,
   Maximize,
   Minimize,
-  Settings,
-  BookOpen,
-  Play,
-  Pickaxe,
-  Boxes,
-  Cable,
   X,
   Save,
   Download,
@@ -42,6 +38,10 @@ function Wordmark() {
           <stop offset=".49" stopColor="#ffdf89" />
           <stop offset="1" stopColor="#ffb843" />
         </linearGradient>
+        <pattern id="grain" width="6" height="5" patternUnits="userSpaceOnUse">
+          <path fill="#fffbce" opacity=".52" d="M0 4h2v.42H0zM4 2h1v.45H4Z" />
+          <path fill="#a44d26" opacity=".2" d="M2 3h1v.44H2zM4 0h2v.3H4Z" />
+        </pattern>
         <g id="title" fillRule="evenodd">
           {[...'WILDLIGHT'].map((letter, i) => (
             <path
@@ -60,6 +60,7 @@ function Wordmark() {
       ))}
       <use href="#title" y=".27" fill="#cf7430" />
       <use href="#title" fill="url(#face)" />
+      <use href="#title" fill="url(#grain)" />
       <path fill="#fffce8" d="M-1 -1h1v1h-1zM46 -2h1v1h-1zM65 5h1v1h-1z" />
     </svg>
   );
@@ -132,6 +133,22 @@ export function Menu({ game, state: s }) {
       game.setting('mode', next);
     }
   };
+  useEffect(() => {
+    const handle = (e) => {
+      if (e.repeat || e.target.closest?.('input,button') || paused || !s?.ready) return;
+      if (page) {
+        if (e.code === 'Escape') setPage('');
+        return;
+      }
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        start();
+      }
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') toggle();
+    };
+    window.addEventListener('keydown', handle);
+    return () => window.removeEventListener('keydown', handle);
+  });
   const slider = (name, value, min, max, step, change) => (
     <label>
       {name}
@@ -156,7 +173,7 @@ export function Menu({ game, state: s }) {
       {!paused && (
         <div className="titleScene">
           <div className="corner status">
-            <Cable size={17} />
+            <Rune name="link" size={16} />
             <i />
             WebMCP {s?.tools ? 'ready' : 'starting'}
           </div>
@@ -187,6 +204,20 @@ export function Menu({ game, state: s }) {
             )}
           </div>
           <div className="brand">
+            <div className="crest">
+              <svg viewBox="0 0 127 26" shapeRendering="crispEdges" aria-hidden="true">
+                <path
+                  fill="#221928"
+                  d="M29 19h10v-3h7v-3h7V9h5V6h3V1h5v5h3v3h5v4h7v3h8v3h10v3H70v3H57v-3H29Z"
+                />
+                <g fill="#f9b954">
+                  <path d="M2 20h33v-2h10v-2h6v-2h4v-2h3v4h-3v2h-5v2H39v1H2ZM125 20H92v-2H82v-2h-6v-2h-4v-2h-3v4h3v2h5v2h11v1h37Z" />
+                </g>
+                <path fill="#247577" d="M62 3h3v5h3v3h3v3h2v4h-4v3h-3v3h-5v-3h-3v-3h-4v-4h2v-3h3V8h3Z" />
+                <path fill="#77ffe1" d="M63 4h1v6h3v3h3v2h-3v3h-2v3h-3v-3h-2v-3h-3v-2h3v-3h3Z" />
+                <path fill="#ffffdd" d="M63 9h1v3h2v2h-2v3h-1v-3h-2v-2h2Z" />
+              </svg>
+            </div>
             <Wordmark />
             <div className="subtitle">Beacon Valley</div>
           </div>
@@ -200,23 +231,27 @@ export function Menu({ game, state: s }) {
         )}
         {s?.saveError && <small>Save unavailable. Export a backup from Settings.</small>}
         <button id="start-game-btn" className="primary" disabled={!s?.ready} onClick={start}>
-          <Play fill="currentColor" size={20} />
-          {!s?.ready ? 'Loading terrain…' : paused ? 'Resume' : s.hasSave ? 'Continue' : 'Play'}
+          <Rune name="play" />
+          {!s?.ready ? 'Loading terrain…' : paused ? 'Resume' : s.hasSave ? 'Continue' : 'Play World'}
         </button>
         <button className="mode" aria-label={'Switch mode, currently ' + current} onClick={toggle}>
           <ChevronLeft />
           <span>
-            {current === 'creative' ? <Boxes /> : <Pickaxe />}
+            {current === 'creative' ? (
+              <Rune name="block" />
+            ) : (
+              <img className="modeIcon" alt="" src={itemAtlas.getItemIcon('iron_pickaxe')} />
+            )}
             {current}
           </span>
           <ChevronRight />
         </button>
         <div className="row">
           <button onClick={() => open('controls')}>
-            <BookOpen /> Controls
+            <Rune name="book" /> Controls
           </button>
           <button disabled={!game} onClick={() => open('settings')}>
-            <Settings /> Settings
+            <Rune name="gear" /> Settings
           </button>
         </div>
         {paused && (
@@ -231,7 +266,7 @@ export function Menu({ game, state: s }) {
         {note && !page && <small role="status">{note}</small>}
       </div>
       {page === 'controls' && (
-        <Panel title="Controls" icon={<BookOpen />} close={close}>
+        <Panel title="Controls" icon={<Rune name="book" />} close={close}>
           <div className="keys">
             {controls.map(([key, text]) => (
               <div key={key}>
@@ -241,13 +276,14 @@ export function Menu({ game, state: s }) {
             ))}
           </div>
           <p>
-            Gather logs and press E to craft planks. Build a table, place it and right-click it to unlock
-            tools. In Creative, choose blocks in your pack and use Space or Shift to fly up or down.
+            Double-tap W to sprint. Gather logs and press E to craft planks. Build a table, place it and
+            right-click it to craft stronger tools. In Creative, choose blocks in your pack and use Space or
+            Shift to fly up or down.
           </p>
         </Panel>
       )}
       {page === 'settings' && (
-        <Panel title="Settings" icon={<Settings />} close={close}>
+        <Panel title="Settings" icon={<Rune name="gear" />} close={close}>
           <div className="options">
             {slider('View distance', game.chunkManager.renderDistance, 3, 8, 1, (n) =>
               game.setting('distance', n),

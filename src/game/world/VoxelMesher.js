@@ -1,3 +1,4 @@
+import { partition } from './Visibility.js';
 import { parts } from './BlockShapes.js';
 import * as THREE from 'three';
 import { BLOCKS, getBlockDef } from './Blocks.js';
@@ -116,6 +117,7 @@ export class VoxelMesher {
     // available for mining but skip submitting it from above a closed surface.
     const cut = Math.max(0, Math.min(61, Math.min(...top) - 4));
     const grassIdx = [];
+    const cutoutIdx = [];
     let maxY = 0;
     let buried = 0;
     for (let y = 0; y < WORLD_HEIGHT; y++) {
@@ -136,7 +138,7 @@ export class VoxelMesher {
           const normArr = isLiquid ? transNorm : solidNorm;
           const uvArr = isLiquid ? transUv : solidUv;
           const colArr = isLiquid ? transCol : solidCol;
-          const idxArr = isLiquid ? transIdx : solidIdx;
+          const idxArr = isLiquid ? transIdx : y >= cut && def.transparent ? cutoutIdx : solidIdx;
 
           const boxes = parts(blockId, chunk, lx, y, lz);
           if (boxes) {
@@ -155,7 +157,7 @@ export class VoxelMesher {
                   solidCol.push(light, light, light);
                 }
                 solidUv.push(uv.u0, uv.v0, uv.u1, uv.v0, uv.u1, uv.v1, uv.u0, uv.v1);
-                solidIdx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+                idxArr.push(v, v + 1, v + 2, v, v + 2, v + 3);
                 solidVertCount += 4;
               }
             }
@@ -402,9 +404,16 @@ export class VoxelMesher {
       solidGeo.setAttribute('normal', new THREE.Float32BufferAttribute(solidNorm, 3));
       solidGeo.setAttribute('uv', new THREE.Float32BufferAttribute(solidUv, 2));
       solidGeo.setAttribute('color', new THREE.Float32BufferAttribute(solidCol, 3));
-      const sorted = solidIdx.slice(0, buried).concat(grassIdx, solidIdx.slice(buried));
+      const sorted = solidIdx.slice(0, buried).concat(grassIdx, cutoutIdx, solidIdx.slice(buried));
       solidGeo.setIndex(sorted);
-      solidGeo.userData = { buried, cut, maxY, grassEnd: buried + grassIdx.length };
+      solidGeo.userData = {
+        buried,
+        cut,
+        maxY,
+        opaqueStart: buried + grassIdx.length + cutoutIdx.length,
+        grassEnd: buried + grassIdx.length,
+      };
+      partition(solidGeo);
     }
 
     let transGeo = null;
