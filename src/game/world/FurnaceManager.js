@@ -2,7 +2,8 @@ import { SMELTING_RECIPES, BLOCKS } from './Blocks.js';
 
 const FUEL_VALUES = {
   'coal': 80,
-  'coal_block': 800,
+  [BLOCKS.COAL_BLOCK]: 800,
+  ...Object.fromEntries(Object.entries(BLOCKS).filter(([key])=>key.endsWith('_PLANKS')).map(([,id])=>[id,15])),
   'stick': 5,
   [BLOCKS.OAK_PLANKS]: 15,
   [BLOCKS.OAK_LOG]: 15,
@@ -27,7 +28,7 @@ export class FurnaceManager {
   }
   remove(x,y,z){ this.furnaces.delete(this.key(x,y,z)); }
   getFuelValue(id){
-    if(FUEL_VALUES[id]!==undefined) return FUEL_VALUES[id];
+    if(Object.hasOwn(FUEL_VALUES,id)) return FUEL_VALUES[id];
     if(typeof id==='string' && FUEL_VALUES[id]) return FUEL_VALUES[id];
     return 0;
   }
@@ -51,7 +52,7 @@ export class FurnaceManager {
     for(const f of this.furnaces.values()){
       const hasRecipe=this.canSmelt(f);
       const isBurning=f.burnTime>0;
-      if(isBurning) f.burnTime-=dt;
+      if(isBurning) f.burnTime=Math.max(0,f.burnTime-dt);
       if(hasRecipe){
         if(!isBurning){
           if(f.fuel && this.getFuelValue(f.fuel.id)>0){
@@ -65,9 +66,9 @@ export class FurnaceManager {
             f.cookTime=0;
           }
         }
-        if(f.burnTime>0){
+        if(isBurning||f.burnTime>0){
           f.cookTime+=dt;
-          if(f.cookTime>=this.smeltTime){
+          if(f.cookTime+1e-6>=this.smeltTime){
             const recipe=this.getSmeltResult(f.input.id);
             // produce output
             if(!f.output) f.output={id:recipe.result, count:recipe.count};

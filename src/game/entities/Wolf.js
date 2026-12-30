@@ -13,6 +13,14 @@ export class Wolf extends Mob {
     this.snoutMat=this.createColorMaterial(0xe8d8c0);
     this.body=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.5,1.0), this.bodyMat); this.body.position.set(0,0.6,0); this.group.add(this.body);
     this.head=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.45,0.5), this.bodyMat); this.head.position.set(0,0.82,-0.62); this.group.add(this.head);
+    const ink=this.createColorMaterial(0x332937)
+    const gold=this.createColorMaterial(0xffb125)
+    for(const side of [-1,1]){
+      this.part(this.head,ink,.087,.085,.024,.155*side,.021,-.255)
+      this.part(this.head,gold,.031,.049,.016,.155*side,.022,-.27)
+      this.part(this.head,this.snoutMat,.115,.036,.03,.155*side,.095,-.26)
+      this.part(this.head,ink,.083,.15,.025,.18*side,.277,-.025)
+    }
     const snout=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.22,0.22), this.snoutMat); snout.position.set(0,-0.1,-0.3); this.head.add(snout);
     const nose=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.06,0.05), this.createColorMaterial(0x111111)); nose.position.set(0,0.02,-0.15); snout.add(nose);
     const earL=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.18,0.08), this.bodyMat); earL.position.set(-0.18,0.28,0); this.head.add(earL);
@@ -25,7 +33,7 @@ export class Wolf extends Mob {
     this.legBR=new THREE.Mesh(legGeo,this.bodyMat); this.legBR.position.set(0.22,0.2,0.35); this.group.add(this.legBR);
   }
   restoreOriginalColors(){ this.bodyMat.color.setHex(this.tamed?0x8a6a4a:0xc8c8c8); this.snoutMat.color.setHex(0xe8d8c0); }
-  update(dt, playerPos, playerEntity){
+  update(dt, playerPos, _playerEntity){
     const dist=this.position.distanceTo(playerPos);
     if(this.tamed){
       if(dist>3) { this.state='chase'; this.yaw=Math.atan2(playerPos.x - this.position.x, playerPos.z - this.position.z); }

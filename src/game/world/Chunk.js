@@ -7,10 +7,10 @@ export const CHUNK_SIZE_Z = 16;
 export const CHUNK_VOL = CHUNK_SIZE_X * CHUNK_SIZE_Y * CHUNK_SIZE_Z;
 
 export class Chunk {
-  constructor(cx, cz) {
+  constructor(cx, cz, blocks) {
     this.cx = cx;
     this.cz = cz;
-    this.blocks = new Uint16Array(CHUNK_VOL);
+    this.blocks = blocks ?? new Uint16Array(CHUNK_VOL);
     this.solidMesh = null;
     this.transparentMesh = null;
     this.needsRebuild = true;
@@ -66,12 +66,6 @@ export class Chunk {
     this.blocks[idx] = blockId;
     this.needsRebuild = true;
 
-    // Check if modification is on border and notify neighbor chunk to rebuild mesh
-    if (lx === 0 && this.neighbors.west) this.neighbors.west.needsRebuild = true;
-    if (lx === 15 && this.neighbors.east) this.neighbors.east.needsRebuild = true;
-    if (lz === 0 && this.neighbors.north) this.neighbors.north.needsRebuild = true;
-    if (lz === 15 && this.neighbors.south) this.neighbors.south.needsRebuild = true;
-
     return true;
   }
 
@@ -91,7 +85,7 @@ export class Chunk {
 
   dispose() {
     if (this.solidMesh) {
-      if (this.solidMesh.geometry) this.solidMesh.geometry.dispose();
+      this.solidMesh.sourceGeometry.dispose();
       this.solidMesh = null;
     }
     if (this.transparentMesh) {

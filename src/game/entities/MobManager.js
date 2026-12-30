@@ -1,3 +1,6 @@
+import {Herd} from './Herd.js'
+import {Stag} from './Stag.js'
+import { Fox } from './Fox.js';
 import * as THREE from 'three';
 import { Pig } from './Pig.js';
 import { Cow } from './Cow.js';
@@ -14,6 +17,7 @@ import { WORLD_HEIGHT } from '../world/WorldGen.js';
 
 export class MobManager {
   constructor(scene, chunkManager, particleEngine, spawnItemDropCallback) {
+    this.herd=new Herd(scene)
     this.scene = scene;
     this.chunkManager = chunkManager;
     this.particleEngine = particleEngine;
@@ -25,8 +29,11 @@ export class MobManager {
 
   // Spawn an individual mob
   spawnMob(type, x, y, z) {
+    if(this.mobs.length>=this.maxMobs)return null;
     let mob = null;
-    if (type === 'pig') mob = new Pig(this.scene, this.chunkManager, x, y, z);
+    if(type==='stag')mob=new Stag(this.scene,this.chunkManager,x,y,z)
+    else if(type==='fox')mob=new Fox(this.scene,this.chunkManager,x,y,z);
+    else if (type === 'pig') mob = new Pig(this.scene, this.chunkManager, x, y, z);
     else if (type === 'cow') mob = new Cow(this.scene, this.chunkManager, x, y, z);
     else if (type === 'sheep') mob = new Sheep(this.scene, this.chunkManager, x, y, z);
     else if (type === 'chicken') mob = new Chicken(this.scene, this.chunkManager, x, y, z);
@@ -38,6 +45,9 @@ export class MobManager {
     else if (type === 'enderman') mob = new Enderman(this.scene, this.chunkManager, x, y, z);
 
     if (mob) {
+      mob.arrows=this.arrows
+      mob.group.traverse(part=>{if(part.isMesh)part.castShadow=true})
+      this.herd.register(mob)
       this.mobs.push(mob);
     }
     return mob;
@@ -49,7 +59,7 @@ export class MobManager {
     if (this.spawnTimer < 4.0) return;
     this.spawnTimer = 0;
 
-    if (this.mobs.length >= this.maxMobs) return;
+    if (this.mobs.length >= this.maxMobs || (!isNight&&this.mobs.length>=15)) return;
 
     // Pick random coordinate 16-32 blocks away from player
     const angle = Math.random() * Math.PI * 2;
@@ -67,6 +77,8 @@ export class MobManager {
       }
     }
 
+    if(this.chunkManager.getBlock(sx,sy,sz)===BLOCKS.WATER)return;
+    if(!this.chunkManager.getChunk(Math.floor(sx/16),Math.floor(sz/16)))return
     if (sy < 2 || sy > WORLD_HEIGHT-4) return;
 
     // Determine mob type based on day/night & biome awareness
@@ -84,7 +96,7 @@ export class MobManager {
       else if (r < 0.5) this.spawnMob('cow', sx, sy, sz);
       else if (r < 0.68) this.spawnMob('chicken', sx, sy, sz);
       else if (r < 0.82) this.spawnMob('wolf', sx, sy, sz);
-      else this.spawnMob('sheep', sx, sy, sz);
+      else this.spawnMob(r<.91?'fox':'stag',sx,sy,sz);
     }
   }
 
@@ -101,7 +113,8 @@ export class MobManager {
         }
 
         if (this.spawnItemDrop) {
-          if (mob.type === 'pig') this.spawnItemDrop('raw_porkchop', 1 + Math.floor(Math.random() * 2), mob.position.x, mob.position.y + 0.5, mob.position.z);
+          if(mob.type==='stag')this.spawnItemDrop('leather',2,mob.position.x,mob.position.y+.5,mob.position.z)
+          else if (mob.type === 'pig') this.spawnItemDrop('raw_porkchop', 1 + Math.floor(Math.random() * 2), mob.position.x, mob.position.y + 0.5, mob.position.z);
           else if (mob.type === 'cow') this.spawnItemDrop('raw_beef', 1 + Math.floor(Math.random() * 2), mob.position.x, mob.position.y + 0.5, mob.position.z);
           else if (mob.type === 'sheep') {
             const woolBlock = 61 + (mob.woolColor||0);
@@ -128,14 +141,18 @@ export class MobManager {
         continue;
       }
 
-      mob.update(dt, playerPos, playerEntity);
+      if(mob.isDead)continue
+      if(playerEntity.gameMode==='creative'&&['spider','skeleton','creeper','enderman','zombie'].includes(mob.type)){
+        mob.updatePhysics(dt)
+        mob.updateAnimation(dt,0)
+      }else mob.update(dt, playerPos, playerEntity);
     }
   }
 
   // Hit test against mobs when player attacks (Left Click)
-  hitMob(rayOrigin, rayDir, attackDamage = 6) {
+  hitMob(rayOrigin, rayDir, attackDamage = 6, range=3.8) {
     let closestMob = null;
-    let minDist = 3.8;
+    let minDist = range;
 
     for (const mob of this.mobs) {
       if (mob.isDead) continue;
@@ -152,11 +169,8 @@ export class MobManager {
       }
     }
 
-    if (closestMob) {
-      closestMob.takeDamage(attackDamage, rayDir);
-      return closestMob;
-    }
-    return null;
+    if (closestMob && attackDamage>0) closestMob.takeDamage(attackDamage, rayDir);
+    return closestMob;
   }
 
   clear() {

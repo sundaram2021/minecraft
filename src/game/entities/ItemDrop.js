@@ -1,6 +1,8 @@
+import { insert } from '../crafting/Inventory.js';
+import { itemMesh } from '../crafting/ItemMesh.js';
 import * as THREE from 'three';
 import { textureAtlas } from '../world/TextureAtlas.js';
-import { getBlockDef, BLOCKS } from '../world/Blocks.js';
+import { getBlockDef } from '../world/Blocks.js';
 import { sound } from '../audio/SoundSynthesizer.js';
 
 export class ItemDrop {
@@ -42,11 +44,27 @@ export class ItemDrop {
       uvs.setXY(i + 3, uv.u1, uv.v1);
     }
     uvs.needsUpdate = true;
+    if (typeof itemId === 'string') {
+      const model = itemMesh(itemId, 0.38);
+      if (model) {
+        this.mesh.removeFromParent();
+        geo.dispose();
+        mat.dispose();
+        this.mesh = model;
+        model.position.copy(this.position);
+        this.scene.add(model);
+      }
+    }
   }
 
   update(dt, playerPos, playerInventory) {
     if (this.isCollected) return true;
 
+    if (!this.chunkManager.getChunk(Math.floor(this.position.x / 16), Math.floor(this.position.z / 16))) {
+      this.mesh.visible = false;
+      return false;
+    }
+    this.mesh.visible = true;
     this.age += dt;
     if (this.age > this.maxAge) {
       this.dispose();
@@ -56,31 +74,31 @@ export class ItemDrop {
     // Gentle spinning & hovering animation
     this.mesh.rotation.y += 2.0 * dt;
 
-    // Magnetic collection check
-    const distToPlayer = this.position.distanceTo(playerPos);
-    if (distToPlayer < 2.0 && this.age > 0.4) {
-      // Pull towards player
-      const dir = new THREE.Vector3().subVectors(playerPos, this.position).normalize();
-      this.velocity.x += dir.x * 16.0 * dt;
-      this.velocity.y += (dir.y + 0.8) * 16.0 * dt;
-      this.velocity.z += dir.z * 16.0 * dt;
-
-      if (distToPlayer < 0.6) {
-        // Collect into inventory
-        const added = playerInventory.addItem(this.itemId, this.count);
-        if (added) {
-          sound.playItemPickup();
-          this.isCollected = true;
-          this.dispose();
-          return true;
-        }
+    const target = playerPos.clone();
+    target.y += 0.78;
+    const dist = this.position.distanceTo(target);
+    // Once in reach, finish the pull even when the player is sprinting
+    // past the drop. Avoid snapping back onto the ledge it came from.
+    if (dist < 2.85 && this.age > 0.24) this.attracted = true;
+    if (dist > 3.5) this.attracted = false;
+    if (this.attracted) {
+      this.position.lerp(target, 1 - Math.exp(-12 * dt));
+      this.velocity.set(0, 0, 0);
+      if (
+        dist < 0.65 &&
+        insert(playerInventory.inventory, {
+          id: this.itemId,
+          count: this.count,
+          durability: this.durability,
+          maxDurability: this.maxDurability,
+        })
+      ) {
+        sound.playItemPickup();
+        this.isCollected = true;
+        this.dispose();
+        return true;
       }
-    } else {
-      // Gravity & Ground physics
-      if (!this.onGround) {
-        this.velocity.y -= 18.0 * dt;
-      }
-    }
+    } else if (!this.onGround) this.velocity.y = Math.max(-12, this.velocity.y - 18 * dt);
 
     // Velocity integration
     this.position.x += this.velocity.x * dt;
@@ -91,14 +109,15 @@ export class ItemDrop {
     const blockBelow = this.chunkManager.getBlock(
       Math.floor(this.position.x),
       Math.floor(this.position.y - 0.1),
-      Math.floor(this.position.z)
+      Math.floor(this.position.z),
     );
     const def = getBlockDef(blockBelow);
-    if (def.solid) {
-      this.position.y = Math.floor(this.position.y) + 0.2;
+    if (!this.attracted && def.solid) {
+      this.position.y = Math.floor(this.position.y - 0.1) + 1.1;
       this.velocity.y = 0;
-      this.velocity.x *= 0.7;
-      this.velocity.z *= 0.7;
+      const friction = Math.exp(-29 * dt);
+      this.velocity.x *= friction;
+      this.velocity.z *= friction;
       this.onGround = true;
     } else {
       this.onGround = false;
@@ -113,7 +132,9 @@ export class ItemDrop {
 
   dispose() {
     this.scene.remove(this.mesh);
+    if (this.mesh.isInstancedMesh) this.mesh.dispose();
     if (this.mesh.geometry) this.mesh.geometry.dispose();
-    if (this.mesh.material) this.mesh.material.dispose();
+
+    this.mesh.material.dispose();
   }
 }

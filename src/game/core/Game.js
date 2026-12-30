@@ -1,3 +1,9 @@
+import { Movement } from '../webmcp/Movement.js';
+import { Arrows } from '../entities/Arrows.js';
+import { WaterFlow } from '../world/WaterFlow.js';
+import { save, restore, snapshot, validSave } from './Session.js';
+import { craft, keyOf, stack } from '../crafting/Inventory.js';
+import { RECIPES } from '../crafting/Recipes.js';
 import * as THREE from 'three';
 import { SimplexNoise } from '../world/SimplexNoise.js';
 import { BiomeGenerator } from '../world/BiomeGenerator.js';
@@ -34,22 +40,33 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
     this.scene.add(this.camera);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.shadowMap.autoUpdate = true;
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('webgl2', {
+      antialias: false,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    if (!context) throw Error('WebGL 2 required');
+    this.renderer = new THREE.WebGLRenderer({ canvas, context });
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.scale = 1;
+    this.autoQuality = false;
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    this.software =
+      info && /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+
+    this.renderer.shadowMap.enabled = !this.software;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.container.appendChild(this.renderer.domElement);
 
     // Core Systems
     this.noise = new SimplexNoise(1337);
     this.biomeGen = new BiomeGenerator(this.noise);
     this.worldGen = new WorldGen(this.noise, this.biomeGen);
-    this.chunkManager = new ChunkManager(this.scene, this.worldGen);
+    this.chunkManager = new ChunkManager(this.scene, this.worldGen, this.software);
 
     this.skybox = new Skybox(this.scene);
     this.lightEngine = new LightEngine(this.scene);
@@ -67,8 +84,11 @@ export class Game {
       this.scene,
       this.chunkManager,
       this.particleEngine,
-      (id, count, x, y, z) => this.spawnItemDrop(id, count, x, y, z)
+      (id, count, x, y, z) => this.spawnItemDrop(id, count, x, y, z),
     );
+
+    this.arrows = new Arrows(this.scene, this.chunkManager, this.mobManager);
+    this.mobManager.arrows = this.arrows;
 
     // Mining / Breaking state
     this.miningTarget = null;
@@ -78,7 +98,7 @@ export class Game {
     this.structureBuildTimer = null;
 
     // Performance Stats
-    this.fps = 60;
+    this.fps = 0;
     this.frameCount = 0;
     this.fpsTimer = performance.now();
 
@@ -100,37 +120,175 @@ export class Game {
     this.lastTime = performance.now();
     this.isRunning = false;
 
+    this.day = 1;
+    this.progress = 0;
+    this.movement = new Movement();
+    this.crops = new Map();
+    this.water = new WaterFlow(this.chunkManager);
+    this.started = false;
+    this.ready = false;
+    this.events = new AbortController();
     this.init();
   }
 
-  init() {
-    // 1. Initial Spawn Location (Find high ground)
-    const spawnX = 0;
-    const spawnZ = 0;
-    const spawnH = this.worldGen.getHeight(spawnX, spawnZ);
-    this.player.physics.position.set(spawnX + 0.5, spawnH + 2.0, spawnZ + 0.5);
-
-    // 2. Preload surrounding spawn chunks synchronously
-    this.chunkManager.preloadSpawnArea(spawnX, spawnZ, 3);
-
-    // 3. Bind Input Callbacks
+  async init() {
+    const { signal } = this.events;
     this.setupInputHandlers();
-
-    // 4. Window Resize Handler
-    window.addEventListener('resize', () => this.handleResize());
-
-    // 5. Auto-save every 30 seconds
-    setInterval(() => this.autoSave(), 30000);
-
-    // 6. Initialize WebMCP (Chrome AI & W3C standard ModelContext)
+    window.addEventListener('resize', () => this.handleResize(), { signal });
+    window.addEventListener('pagehide', () => this.autoSave(), { signal });
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) this.autoSave();
+      },
+      { signal },
+    );
+    this.chunkManager.onLoad = (chunk) => this.lightEngine.load(chunk);
+    this.chunkManager.onUnload = (chunk) => this.lightEngine.unload(chunk);
+    this.chunkManager.onChange = (x, y, z, old, id) => {
+      this.water.changed(x, y, z, old, id);
+      if (old === BLOCKS.TORCH || old === BLOCKS.SIGNAL_LAMP) this.lightEngine.removeTorch(x, y, z);
+      if (id === BLOCKS.TORCH || id === BLOCKS.SIGNAL_LAMP) this.lightEngine.addTorch(x, y, z);
+      if (id === BLOCKS.SPROUT || id === BLOCKS.YOUNG_WHEAT) this.crops.set([x, y, z].join(), 24);
+      else if (this.crops.size) this.crops.delete([x, y, z].join());
+      if (id === BLOCKS.SIGNAL_LAMP && Math.hypot(x - 20, z + 38) < 5 && y >= 74 && y < 95) this.progress = 7;
+      if (
+        old === BLOCKS.FARMLAND &&
+        [BLOCKS.SPROUT, BLOCKS.YOUNG_WHEAT, BLOCKS.WHEAT].includes(this.chunkManager.getBlock(x, y + 1, z))
+      )
+        this.chunkManager.setBlock(x, y + 1, z, BLOCKS.AIR);
+      this.renderer.shadowMap.needsUpdate = true;
+    };
+    let data;
+    try {
+      data = await worldStorage.loadWorld('autosave');
+    } catch {
+      this.saveError = true;
+    }
+    if (signal.aborted) return;
+    if (data && validSave(data)) {
+      restore(this, data);
+      this.hasSave = true;
+    } else {
+      if (data) this.saveError = true;
+      this.spawn();
+      for (const [type, x, z] of [
+        ['fox', 2.39, -2.92],
+        ['sheep', 4.67, -3.66],
+        ['chicken', 0.63, -3.53],
+        ['cow', -7, 1],
+        ['stag', 8, -9],
+      ]) {
+        this.chunkManager.loadChunk(Math.floor(x / 16), Math.floor(z / 16));
+        const mob = this.mobManager.spawnMob(
+          type,
+          x,
+          this.worldGen.getHeight(Math.floor(x), Math.floor(z)) + 1,
+          z,
+        );
+        mob.yaw = type === 'fox' ? 2.42 : 2.1;
+        mob.group.rotation.y = mob.yaw;
+      }
+    }
     this.initWebMCP();
-
-    // Initial hand item view
-    this.handViewModel.updateHeldItem(this.player.getSelectedSlot());
-
+    this.interval = setInterval(() => this.autoSave(), 30000);
     this.isRunning = true;
     this.lastTime = performance.now();
-    requestAnimationFrame((t) => this.loop(t));
+    this.broadcastUI();
+    this.frame = requestAnimationFrame((t) => this.loop(t));
+  }
+
+  spawn() {
+    const cm = this.chunkManager;
+    cm.loadChunk(0, 0);
+    let y = 127;
+    while (y > 0 && !getBlockDef(cm.getBlock(0, y, 0)).solid) y--;
+    this.player.respawn(new THREE.Vector3(0.5, Math.max(63, y + 1), 0.5));
+    if (!this.started) this.player.hurtTimer = 0;
+    this.cameraController.pitch = -0.024;
+    this.cameraController.yaw = 0.095;
+    this.cameraController.updateLook(0, 0);
+    cm.update(this.player.physics.position);
+  }
+
+  start(mode = this.player.gameMode, lock = true) {
+    if (!['creative', 'survival'].includes(mode)) return;
+    if (!this.started && !this.hasSave && mode === 'creative') {
+      this.player.inventory.fill(null);
+      this.player.inventory.splice(
+        0,
+        9,
+        ...[
+          BLOCKS.OAK_PLANKS,
+          BLOCKS.STONE_BRICKS,
+          BLOCKS.GLASS,
+          BLOCKS.OAK_LOG,
+          BLOCKS.SIGNAL_LAMP,
+          BLOCKS.WATER,
+          BLOCKS.TORCH,
+          'diamond_pickaxe',
+          'diamond_sword',
+        ].map((id) => stack(id, 64)),
+      );
+    }
+    this.player.gameMode = mode;
+    if (mode === 'survival') this.player.physics.isFlying = false;
+    this.started = true;
+    this.isPaused = false;
+    this.frameCount = 0;
+    this.fpsTimer = performance.now();
+    this.lastTime = performance.now();
+    if (lock) this.inputManager.requestPointerLock();
+    this.broadcastUI();
+  }
+
+  get busy() {
+    return (
+      !this.started ||
+      this.player.health <= 0 ||
+      this.isPaused ||
+      this.isInventoryOpen ||
+      this.isCraftingTableOpen ||
+      this.isChestOpen ||
+      this.isFurnaceOpen ||
+      this.isBuildMenuOpen
+    );
+  }
+
+  craft(index, times = 1, station = null) {
+    const recipe = RECIPES[index];
+    const target =
+      station ||
+      this.raycaster.castRay(this.player.physics.getEyePosition(), this.cameraController.getForwardVector())
+        .blockPos;
+    const table =
+      target &&
+      this.player.physics.getEyePosition().distanceTo(target) < 6.5 &&
+      this.chunkManager.getBlock(target.x, target.y, target.z) === BLOCKS.CRAFTING_TABLE;
+    if (!craft(this.player.inventory, recipe, !!table, times))
+      return { success: false, message: 'Check ingredients, pack space and crafting table.' };
+    sound.playItemPickup();
+    this.broadcastUI();
+    return { success: true, item: keyOf(recipe.result.id), count: recipe.result.count * times };
+  }
+
+  drop() {
+    const p = this.player,
+      slot = p.getSelectedSlot();
+    if (!slot) return false;
+    const pos = p.physics.getEyePosition();
+    const d = this.cameraController.getForwardVector();
+    const drop = this.spawnItemDrop(slot.id, 1, pos.x, pos.y, pos.z, slot);
+    drop.velocity.copy(d).multiplyScalar(5);
+    drop.age = -0.45;
+    if (--slot.count === 0) p.inventory[p.selectedHotbarIndex] = null;
+    this.broadcastUI();
+    return true;
+  }
+
+  cancelBuild() {
+    clearInterval(this.structureBuildTimer);
+    this.structureBuildTimer = null;
   }
 
   async initWebMCP() {
@@ -138,14 +296,36 @@ export class Game {
       const modelContext = setupWebMCP();
       await registerMinecraftWebMCPTools(modelContext, this);
       this.modelContext = modelContext;
+      this.broadcastUI();
     } catch (err) {
       console.error('[WebMCP] Error initializing WebMCP tools:', err);
     }
   }
 
   setupInputHandlers() {
+    const input = this.inputManager;
+    input.active = () => !this.busy;
+    input.started = () => this.started && this.player.health > 0;
+    input.onDrop = () => this.drop();
+    input.onUndo = () => window.webmcp?.callTool('undo_last_build');
+    input.onMiddleClick = () => {
+      const hit = this.raycaster.castRay(
+        this.player.physics.getEyePosition(),
+        this.cameraController.getForwardVector(),
+      );
+      if (!hit.hit) return;
+      const p = this.player;
+      const index = p.inventory.findIndex((s) => s?.id === hit.blockId);
+      if (index >= 0 && index < 9) input.onHotbarSelect(index);
+      else if (p.gameMode === 'creative') {
+        p.inventory[p.selectedHotbarIndex] = stack(hit.blockId, 64);
+        this.broadcastUI();
+      }
+    };
+
     // 'E' Key: Toggle Inventory
     this.inputManager.onInventoryToggle = () => {
+      if (this.isPaused) return;
       if (this.isBuildMenuOpen || this.isCraftingTableOpen || this.isFurnaceOpen || this.isChestOpen) {
         this.closeModals();
         return;
@@ -162,23 +342,37 @@ export class Game {
     // 'B' Key: Toggle Quick Build Menu
     this.inputManager.onBuildMenuToggle = () => this.toggleBuildMenu();
 
-  // Public UI action: keep HUD button and keyboard shortcut on one path.
-  this.toggleBuildMenu = () => {
-    if (this.isInventoryOpen || this.isCraftingTableOpen || this.isFurnaceOpen || this.isChestOpen || this.isPaused) return;
-    this.isBuildMenuOpen = !this.isBuildMenuOpen;
-    if (this.isBuildMenuOpen) this.inputManager.exitPointerLock();
-    this.broadcastUI();
-  };
+    // Public UI action: keep HUD button and keyboard shortcut on one path.
+    this.toggleBuildMenu = () => {
+      if (
+        this.isInventoryOpen ||
+        this.isCraftingTableOpen ||
+        this.isFurnaceOpen ||
+        this.isChestOpen ||
+        this.isPaused
+      )
+        return;
+      this.isBuildMenuOpen = !this.isBuildMenuOpen;
+      if (this.isBuildMenuOpen) this.inputManager.exitPointerLock();
+      else this.inputManager.requestPointerLock();
+      this.broadcastUI();
+    };
 
-  // 'F3' Key: Toggle Debug
-  this.inputManager.onDebugToggle = () => {
+    // 'F3' Key: Toggle Debug
+    this.inputManager.onDebugToggle = () => {
       this.showDebug = !this.showDebug;
       this.broadcastUI();
     };
 
     // 'Esc' Key: Pause Menu
     this.inputManager.onPauseToggle = () => {
-      if (this.isInventoryOpen || this.isBuildMenuOpen || this.isCraftingTableOpen || this.isFurnaceOpen || this.isChestOpen) {
+      if (
+        this.isInventoryOpen ||
+        this.isBuildMenuOpen ||
+        this.isCraftingTableOpen ||
+        this.isFurnaceOpen ||
+        this.isChestOpen
+      ) {
         this.closeModals();
         return;
       }
@@ -193,15 +387,15 @@ export class Game {
 
     // Hotbar selection
     this.inputManager.onToolCycle = (delta) => {
-    let next = (this.player.selectedHotbarIndex + delta) % 9;
-    if (next < 0) next += 9;
-    this.player.selectedHotbarIndex = next;
-    this.handViewModel.updateHeldItem(this.player.getSelectedSlot());
-    sound.playClick();
-    this.broadcastUI();
-  };
+      let next = (this.player.selectedHotbarIndex + delta) % 9;
+      if (next < 0) next += 9;
+      this.player.selectedHotbarIndex = next;
+      this.handViewModel.updateHeldItem(this.player.getSelectedSlot());
+      sound.playClick();
+      this.broadcastUI();
+    };
 
-  this.inputManager.onHotbarSelect = (indexOrDelta, isRelative = false) => {
+    this.inputManager.onHotbarSelect = (indexOrDelta, isRelative = false) => {
       if (isRelative) {
         let newIdx = (this.player.selectedHotbarIndex + indexOrDelta) % 9;
         if (newIdx < 0) newIdx += 9;
@@ -224,9 +418,22 @@ export class Game {
     };
 
     // Left Click in air: tool whoosh & arm swing
+    // Use all mouse motion preceding the click, even between two frames.
+    input.beforeAction = () => {
+      const { dx, dy } = input.consumeMouseDelta();
+      if (dx || dy) this.cameraController.updateLook(dx, dy);
+    };
     this.inputManager.onLeftClick = () => {
-      if (this.isInventoryOpen || this.isCraftingTableOpen || this.isFurnaceOpen || this.isChestOpen || this.isPaused) return;
+      if (
+        this.isInventoryOpen ||
+        this.isCraftingTableOpen ||
+        this.isFurnaceOpen ||
+        this.isChestOpen ||
+        this.isPaused
+      )
+        return;
       this.handViewModel.triggerSwing();
+      this.handleMining(0);
       sound.playToolSwing();
     };
 
@@ -236,7 +443,8 @@ export class Game {
     };
   }
 
-  closeModals() {
+  closeModals(lock = true) {
+    this.tablePos = null;
     this.isInventoryOpen = false;
     this.isCraftingTableOpen = false;
     this.isFurnaceOpen = false;
@@ -245,38 +453,76 @@ export class Game {
     this.furnacePos = null;
     this.chestPos = null;
     this.isPaused = false;
-    this.inputManager.requestPointerLock();
+    if (lock) this.inputManager.requestPointerLock();
     this.broadcastUI();
   }
 
   handleRightClick() {
+    if (this.busy) return false;
+    this.useDelay = 0.22;
     const selected = this.player.getSelectedSlot();
 
     // Check if eating food
-    if (selected && ['apple', 'bread', 'wheat', 'raw_porkchop', 'cooked_porkchop', 'raw_beef', 'cooked_beef', 'melon_slice'].includes(selected.id)) {
+    if (
+      selected &&
+      [
+        'apple',
+        'bread',
+        'raw_porkchop',
+        'cooked_porkchop',
+        'raw_beef',
+        'cooked_beef',
+        'melon_slice',
+      ].includes(selected.id)
+    ) {
       if (this.player.eatFood(selected.id)) {
         sound.playEatingCrunch();
         this.handViewModel.triggerSwing();
         this.player.useSelectedItem(1);
         this.broadcastUI();
-        return;
+        return true;
       }
     }
 
+    if (selected?.id === 'bow') {
+      const arrows = this.player.inventory.findIndex((s) => s?.id === 'arrow');
+      if (arrows === -1 && this.player.gameMode !== 'creative') return false;
+      const eye = this.player.physics.getEyePosition(),
+        dir = this.cameraController.getForwardVector();
+      this.arrows.fire(eye, dir);
+      if (this.player.gameMode !== 'creative' && --this.player.inventory[arrows].count === 0)
+        this.player.inventory[arrows] = null;
+      this.player.useSelectedItem();
+      sound.playToolSwing();
+      this.handViewModel.triggerSwing();
+      this.broadcastUI();
+      return true;
+    }
     // Check shearing sheep
-    if (selected && selected.id==='shears'){
+    if (selected && selected.id === 'shears') {
       const eyePos2 = this.player.physics.getEyePosition();
       const forward2 = this.cameraController.getForwardVector();
-      const hitMob = this.mobManager.hitMob(eyePos2, forward2, 4);
-      if(hitMob && hitMob.type==='sheep' && !hitMob.sheared){
-        const wool=hitMob.shear();
-        if(wool) this.spawnItemDrop(wool.id, wool.count, hitMob.position.x, hitMob.position.y+0.8, hitMob.position.z);
-        selected.durability-=1;
-        if(selected.durability<=0) this.player.inventory[this.player.selectedHotbarIndex]=null;
+      const hitMob = this.mobManager.hitMob(
+        eyePos2,
+        forward2,
+        0,
+        Math.min(3.8, this.raycaster.castRay(eyePos2, forward2).distance ?? 4),
+      );
+      if (hitMob && hitMob.type === 'sheep' && !hitMob.sheared) {
+        const wool = hitMob.shear();
+        if (wool)
+          this.spawnItemDrop(
+            wool.id,
+            wool.count,
+            hitMob.position.x,
+            hitMob.position.y + 0.8,
+            hitMob.position.z,
+          );
+        this.player.useSelectedItem();
         sound.playBlockBreak('grass');
         this.handViewModel.triggerSwing();
         this.broadcastUI();
-        return;
+        return true;
       }
     }
 
@@ -288,45 +534,57 @@ export class Game {
     if (hit.hit) {
       // 1. Right click interactive blocks
       if (hit.blockId === BLOCKS.CRAFTING_TABLE) {
+        this.tablePos = hit.blockPos.clone();
         this.isCraftingTableOpen = true;
         this.inputManager.exitPointerLock();
         this.broadcastUI();
-        return;
+        return true;
       }
       if (hit.blockId === BLOCKS.FURNACE) {
         this.isFurnaceOpen = true;
         this.furnacePos = { x: hit.blockPos.x, y: hit.blockPos.y, z: hit.blockPos.z };
         this.inputManager.exitPointerLock();
         this.broadcastUI();
-        return;
+        return true;
       }
       if (hit.blockId === BLOCKS.CHEST) {
         this.isChestOpen = true;
         this.chestPos = { x: hit.blockPos.x, y: hit.blockPos.y, z: hit.blockPos.z };
         this.inputManager.exitPointerLock();
         this.broadcastUI();
-        return;
+        return true;
       }
       // Hoe tilling dirt -> farmland
-      if (selected && typeof selected.id==='string' && selected.id.includes('hoe') && (hit.blockId===BLOCKS.GRASS || hit.blockId===BLOCKS.DIRT)){
-        if(hit.blockId===BLOCKS.GRASS || hit.blockId===BLOCKS.DIRT){
-          const above=this.chunkManager.getBlock(hit.blockPos.x, hit.blockPos.y+1, hit.blockPos.z);
-          if(above===BLOCKS.AIR){
-            this.chunkManager.setBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, BLOCKS.FARMLAND);
+      if (
+        selected &&
+        typeof selected.id === 'string' &&
+        selected.id.includes('hoe') &&
+        (hit.blockId === BLOCKS.GRASS || hit.blockId === BLOCKS.DIRT)
+      ) {
+        if (hit.blockId === BLOCKS.GRASS || hit.blockId === BLOCKS.DIRT) {
+          const above = this.chunkManager.getBlock(hit.blockPos.x, hit.blockPos.y + 1, hit.blockPos.z);
+          if (above === BLOCKS.AIR) {
+            this.chunkManager.editBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, BLOCKS.FARMLAND);
             sound.playBlockPlace('grass');
-            if(selected.durability!==undefined){ selected.durability-=1; if(selected.durability<=0) this.player.inventory[this.player.selectedHotbarIndex]=null; }
+            this.player.useSelectedItem();
             this.handViewModel.triggerSwing();
             this.broadcastUI();
-            return;
+            return true;
           }
         }
       }
       // Plant wheat seeds on farmland
-      if (selected && (selected.id==='wheat_seeds' || selected.id==='wheat') && hit.blockId===BLOCKS.FARMLAND){
-        const above=this.chunkManager.getBlock(hit.blockPos.x, hit.blockPos.y+1, hit.blockPos.z);
-        if(above===BLOCKS.AIR){
-          this.chunkManager.setBlock(hit.blockPos.x, hit.blockPos.y+1, hit.blockPos.z, BLOCKS.WHEAT);
-          this.player.useSelectedItem(1); this.broadcastUI(); return;
+      if (
+        selected &&
+        (selected.id === 'wheat_seeds' || selected.id === 'wheat') &&
+        hit.blockId === BLOCKS.FARMLAND
+      ) {
+        const above = this.chunkManager.getBlock(hit.blockPos.x, hit.blockPos.y + 1, hit.blockPos.z);
+        if (above === BLOCKS.AIR) {
+          this.chunkManager.editBlock(hit.blockPos.x, hit.blockPos.y + 1, hit.blockPos.z, BLOCKS.SPROUT);
+          this.player.useSelectedItem(1);
+          this.broadcastUI();
+          return true;
         }
       }
 
@@ -350,7 +608,7 @@ export class Game {
         const overlapsPlayer = def.solid && playerBox.intersects(blockBox);
 
         if (!overlapsPlayer) {
-          const placed = this.chunkManager.setBlock(placePos.x, placePos.y, placePos.z, placeBlockId);
+          const placed = this.chunkManager.editBlock(placePos.x, placePos.y, placePos.z, placeBlockId);
           if (placed) {
             sound.playBlockPlace(def.sound || 'stone');
             this.handViewModel.triggerSwing();
@@ -363,6 +621,7 @@ export class Game {
             this.player.useSelectedItem(1);
             this.handViewModel.updateHeldItem(this.player.getSelectedSlot());
             this.broadcastUI();
+            return true;
           }
         }
       }
@@ -372,27 +631,55 @@ export class Game {
   // Mining / Block Breaking System
   handleMining(dt) {
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-    if (!this.inputManager.mouseButtons.left || this.isInventoryOpen || this.isCraftingTableOpen || this.isFurnaceOpen || this.isChestOpen || this.isPaused) {
+    this.breakDelay = Math.max(0, (this.breakDelay || 0) - dt);
+    if (
+      this.breakDelay ||
+      (!this.inputManager.mouseButtons.left && !this.inputManager.pad.mine) ||
+      this.isInventoryOpen ||
+      this.isCraftingTableOpen ||
+      this.isFurnaceOpen ||
+      this.isChestOpen ||
+      this.isPaused
+    ) {
       this.miningProgress = 0;
       this.miningTarget = null;
-      this.raycaster.updateTarget(null, 0);
+      this.raycaster.updateTarget(
+        this.raycaster.castRay(
+          this.player.physics.getEyePosition(),
+          this.cameraController.getForwardVector(),
+        ),
+        0,
+      );
       return;
     }
 
     const eyePos = this.player.physics.getEyePosition();
     const forward = this.cameraController.getForwardVector();
 
-    // 1. Check mob hit (Melee attack)
-    const hitMob = this.attackCooldown <= 0 ? this.mobManager.hitMob(eyePos, forward, 7) : null;
+    const hit = this.raycaster.castRay(eyePos, forward);
+    const weapon = this.player.getSelectedSlot()?.id;
+    const damage =
+      typeof weapon === 'string' && weapon.endsWith('_sword')
+        ? { wooden: 5, stone: 6, iron: 8, golden: 7, diamond: 10 }[weapon.split('_')[0]] || 4
+        : 2;
+    const hitMob = this.mobManager.hitMob(
+      eyePos,
+      forward,
+      this.attackCooldown <= 0 ? damage : 0,
+      Math.min(3.8, hit.distance ?? 4),
+    );
     if (hitMob) {
-      this.attackCooldown = 0.42;
-      sound.playToolSwing();
-      this.handViewModel.triggerSwing();
+      if (this.attackCooldown <= 0) {
+        this.attackCooldown = 0.42;
+        if (damage > 2) this.player.useSelectedItem();
+        this.handViewModel.triggerSwing();
+        sound.playToolSwing();
+        this.broadcastUI();
+      }
+      this.miningTarget = null;
+      this.miningProgress = 0;
       return;
     }
-
-    // 2. Block raycast
-    const hit = this.raycaster.castRay(eyePos, forward);
 
     if (hit.hit) {
       const { blockPos, blockId } = hit;
@@ -407,6 +694,7 @@ export class Game {
       // Creative instant break
       if (this.player.gameMode === 'creative') {
         this.breakBlock(blockPos.x, blockPos.y, blockPos.z, blockId);
+        this.breakDelay = 0.15;
         this.handViewModel.triggerSwing();
         return;
       }
@@ -415,11 +703,21 @@ export class Game {
       const held = this.player.getSelectedSlot();
       let toolSpeed = 1.0;
       if (held && typeof held.id === 'string') {
-        if (def.tool === 'pickaxe' && held.id.includes('pickaxe')) toolSpeed = held.id.includes('diamond') ? 8.0 : (held.id.includes('iron') ? 6.0 : (held.id.includes('stone') ? 4.0 : 2.0));
-        else if (def.tool === 'axe' && held.id.includes('axe')) toolSpeed = held.id.includes('diamond') ? 8.0 : (held.id.includes('iron') ? 6.0 : 3.0);
-        else if (def.tool === 'shovel' && held.id.includes('shovel')) toolSpeed = held.id.includes('diamond') ? 8.0 : 4.0;
+        if (def.tool === 'pickaxe' && held.id.includes('pickaxe'))
+          toolSpeed = held.id.includes('diamond')
+            ? 8.0
+            : held.id.includes('iron')
+              ? 6.0
+              : held.id.includes('stone')
+                ? 4.0
+                : 2.0;
+        else if (def.tool === 'axe' && held.id.endsWith('_axe'))
+          toolSpeed = held.id.includes('diamond') ? 8.0 : held.id.includes('iron') ? 6.0 : 3.0;
+        else if (def.tool === 'shovel' && held.id.includes('shovel'))
+          toolSpeed = held.id.includes('diamond') ? 8.0 : 4.0;
       }
 
+      if (held?.id === 'shears' && def.tool === 'shears') toolSpeed = 6;
       const targetKey = `${blockPos.x},${blockPos.y},${blockPos.z}`;
       if (this.miningTarget !== targetKey) {
         this.miningTarget = targetKey;
@@ -443,7 +741,7 @@ export class Game {
 
       if (this.miningProgress >= 1.0) {
         this.breakBlock(blockPos.x, blockPos.y, blockPos.z, blockId);
-        this.player.useSelectedItem(1); // Tool wear
+
         this.miningProgress = 0;
         this.miningTarget = null;
         this.raycaster.updateTarget(null, 0);
@@ -457,7 +755,10 @@ export class Game {
 
   breakBlock(x, y, z, blockId) {
     const def = getBlockDef(blockId);
-    this.chunkManager.setBlock(x, y, z, BLOCKS.AIR);
+    if (def.hardness < 0 || !this.chunkManager.editBlock(x, y, z, BLOCKS.AIR)) return false;
+    if (def.hardness > 0 && this.player.getSelectedSlot()?.durability) this.player.useSelectedItem();
+    const above = this.chunkManager.getBlock(x, y + 1, z);
+    if (def.solid && getBlockDef(above).isPlantOrMesh) this.breakBlock(x, y + 1, z, above);
 
     sound.playBlockBreak(def.sound || 'stone');
     this.particleEngine.spawnBlockBreakParticles(x, y, z, blockId);
@@ -466,27 +767,38 @@ export class Game {
       this.lightEngine.removeTorch(x, y, z);
     }
     if (blockId === BLOCKS.FURNACE) {
-      const f = furnaceManager.getOrCreate(x,y,z);
+      const f = furnaceManager.getOrCreate(x, y, z);
       // drop furnace contents
-      [f.input,f.fuel,f.output].forEach(slot=>{ if(slot) this.spawnItemDrop(slot.id, slot.count, x+0.5,y+0.5,z+0.5); });
-      furnaceManager.remove(x,y,z);
+      [f.input, f.fuel, f.output].forEach((slot) => {
+        if (slot) this.spawnItemDrop(slot.id, slot.count, x + 0.5, y + 0.5, z + 0.5, slot);
+      });
+      furnaceManager.remove(x, y, z);
     }
     if (blockId === BLOCKS.CHEST) {
-      const chestInv = chestManager.getOrCreate(x,y,z);
-      chestInv.forEach(slot=>{ if(slot) this.spawnItemDrop(slot.id, slot.count, x+0.5,y+0.7,z+0.5); });
-      chestManager.remove(x,y,z);
+      const chestInv = chestManager.getOrCreate(x, y, z);
+      chestInv.forEach((slot) => {
+        if (slot) this.spawnItemDrop(slot.id, slot.count, x + 0.5, y + 0.7, z + 0.5, slot);
+      });
+      chestManager.remove(x, y, z);
     }
-    if(blockId===BLOCKS.WHEAT){
+    if (blockId === BLOCKS.WHEAT && this.player.gameMode === 'survival') {
       // wheat drops wheat + seeds
-      this.spawnItemDrop('wheat', 1, x+0.5,y+0.5,z+0.5);
-      if(Math.random()<0.5) this.spawnItemDrop('wheat_seeds', 1, x+0.5,y+0.5,z+0.5);
+      this.spawnItemDrop('wheat', 1, x + 0.5, y + 0.5, z + 0.5);
+      this.spawnItemDrop('wheat_seeds', 2, x + 0.5, y + 0.5, z + 0.5);
     } else if (this.player.gameMode === 'survival') {
       if (def.drops) {
         const dropId = def.drops.id;
         const count = def.drops.count || 1;
         // chance handling for leaves
-        if(def.drops.chance!==undefined && Math.random()>def.drops.chance){
-          if(def.drops.alternative && Math.random()< (def.drops.alternative.chance||0)) this.spawnItemDrop(def.drops.alternative.id, def.drops.alternative.count, x+0.5,y+0.5,z+0.5);
+        if (def.drops.chance !== undefined && Math.random() > def.drops.chance) {
+          if (def.drops.alternative && Math.random() < (def.drops.alternative.chance || 0))
+            this.spawnItemDrop(
+              def.drops.alternative.id,
+              def.drops.alternative.count,
+              x + 0.5,
+              y + 0.5,
+              z + 0.5,
+            );
         } else {
           this.spawnItemDrop(dropId, count, x + 0.5, y + 0.5, z + 0.5);
         }
@@ -494,14 +806,18 @@ export class Game {
     }
 
     this.broadcastUI();
+    return true;
   }
 
-  spawnItemDrop(itemId, count, x, y, z) {
-    const vx = (Math.random() - 0.5) * 2.0;
+  spawnItemDrop(itemId, count, x, y, z, meta = {}) {
+    const vx = (Math.random() - 0.5) * 1.35;
     const vy = 3.5;
-    const vz = (Math.random() - 0.5) * 2.0;
+    const vz = (Math.random() - 0.5) * 1.35;
     const drop = new ItemDrop(this.scene, this.chunkManager, itemId, count, x, y, z, vx, vy, vz);
+    drop.durability = meta.durability;
+    drop.maxDurability = meta.maxDurability;
     this.itemDrops.push(drop);
+    return drop;
   }
 
   // Broadcast game state to React HUD
@@ -510,10 +826,37 @@ export class Game {
 
     const biomeData = this.biomeGen.getBiomeData(
       Math.floor(this.player.physics.position.x),
-      Math.floor(this.player.physics.position.z)
+      Math.floor(this.player.physics.position.z),
     );
 
+    this.handViewModel.updateHeldItem(this.player.getSelectedSlot());
+    const pack = this.player.inventory.filter(Boolean).map((s) => keyOf(s.id));
+    const milestones = [
+      (v) => v.endsWith('_log'),
+      (v) => v.endsWith('_planks'),
+      (v) => v === 'crafting_table',
+      (v) => v === 'cobblestone',
+      (v) => v === 'furnace',
+      (v) => v === 'signal_lamp',
+    ];
+    if (this.player.gameMode === 'survival')
+      for (let i = this.progress; i < milestones.length; i++)
+        if (pack.some(milestones[i])) this.progress = i + 1;
     this.onUIUpdate({
+      started: this.started,
+      ready: this.ready,
+      hasSave: this.hasSave,
+      saveError: this.saveError,
+      tools: !!this.modelContext,
+      day: this.day,
+      progress: this.progress,
+      flying: this.player.physics.isFlying,
+      hurt: this.player.hurtTimer > 0,
+      cause: this.player.lastHurtCause,
+      heading: this.cameraController.yaw,
+      underwater: this.player.physics.headInWater,
+      mining: this.miningProgress,
+
       health: this.player.health,
       maxHealth: this.player.maxHealth,
       hunger: this.player.hunger,
@@ -564,18 +907,18 @@ export class Game {
       targetY = Math.max(gh, Math.round(this.player.physics.position.y) - 1);
     }
 
-    const blocks = StructureBuilder.getStructureBlocks(type, targetX, targetY, targetZ);
-
-    // Ensure chunks around target are loaded
-    const minCx = Math.floor((targetX - 24) / 16);
-    const maxCx = Math.floor((targetX + 24) / 16);
-    const minCz = Math.floor((targetZ - 24) / 16);
-    const maxCz = Math.floor((targetZ + 24) / 16);
-    for (let cz = minCz; cz <= maxCz; cz++) {
-      for (let cx = minCx; cx <= maxCx; cx++) {
-        this.chunkManager.loadChunk(cx, cz);
-      }
+    this.cancelBuild();
+    const unique = new Map();
+    for (const b of StructureBuilder.getStructureBlocks(type, targetX, targetY, targetZ)) {
+      if (b.y < 1 || b.y >= 128) continue;
+      unique.set([b.x, b.y, b.z].join(), b);
     }
+    const blocks = [];
+    for (const b of unique.values()) {
+      this.chunkManager.loadChunk(Math.floor(b.x / 16), Math.floor(b.z / 16));
+      if (this.chunkManager.getBlock(b.x, b.y, b.z) !== b.blockId) blocks.push(b);
+    }
+    blocks.sort((a, b) => a.y - b.y);
 
     // Save undo batch
     const undoBatch = [];
@@ -603,7 +946,7 @@ export class Game {
       // Aim camera directly at the building facade
       const eyeY = viewY + 1.62;
       const dx = targetX - viewX;
-      const dy = (targetY + 3.2) - eyeY;
+      const dy = targetY + 3.2 - eyeY;
       const dz = targetZ - viewZ;
       const horizDist = Math.sqrt(dx * dx + dz * dz);
       this.cameraController.yaw = Math.atan2(-dx, -dz);
@@ -618,7 +961,7 @@ export class Game {
       this.chunkManager.setBlocksBatch(blocks);
       sound.playBlockPlace('wood');
       this.broadcastUI();
-    return { targetX, targetY, targetZ, count: blocks.length };
+      return { targetX, targetY, targetZ, count: blocks.length };
     }
 
     // Cancel any previous build before starting another one.
@@ -637,7 +980,7 @@ export class Game {
       }
       const batch = blocks.slice(index, index + batchSize);
       this.chunkManager.setBlocksBatch(batch);
-      for (const b of batch) {
+      for (const b of batch.slice(-1)) {
         if (b.blockId !== BLOCKS.AIR) {
           this.particleEngine.spawnBlockBreakParticles(b.x, b.y, b.z, b.blockId);
         }
@@ -654,25 +997,105 @@ export class Game {
   loop(time) {
     if (!this.isRunning) return;
 
-    const dt = Math.min((time - this.lastTime) / 1000, 0.1);
+    const dt = Math.max(0, Math.min((time - this.lastTime) / 1000, 0.1));
+    const elapsed = Math.max(0, Math.min(0.5, (time - this.lastTime) / 1000));
     this.lastTime = time;
 
-    // FPS calculation
-    this.frameCount++;
-    if (time - this.fpsTimer >= 1000) {
-      this.fps = this.frameCount;
-      this.frameCount = 0;
-      this.fpsTimer = time;
+    if (!this.started || this.busy) this.chunkManager.update(this.player.physics.position);
+    if (!this.ready && this.chunkManager.chunks.size >= 12 && this.nearbyReady()) {
+      this.ready = true;
       this.broadcastUI();
     }
-
-    if (!this.isPaused && !this.isInventoryOpen && !this.isCraftingTableOpen && !this.isFurnaceOpen && !this.isChestOpen) {
+    this.frame = requestAnimationFrame((t) => this.loop(t));
+    if (this.busy || document.hidden) this.movement.active?.cancel();
+    if (document.hidden) return;
+    this.inputManager.pad.poll(dt);
+    if (!this.started) {
+      if (!this.ready) return;
+      // Leave time for input, menus and the two streaming workers while
+      // the title camera drifts. Only gameplay requests every display frame.
+      if (time - (this.lastPreview ?? -Infinity) < 32) return;
+      this.lastPreview = time;
+      const pos = this.player.physics.position;
+      for (const mob of this.mobManager.mobs) {
+        if (mob.head) mob.head.rotation.y = Math.sin(time * 0.001 + mob.position.x) * 0.2;
+        if (mob.tail) mob.tail.rotation.y = Math.sin(time * 0.003) * 0.24;
+      }
+      this.handViewModel.group.visible = false;
+      this.camera.position.copy(pos);
+      this.camera.position.y += this.hasSave ? 1.62 : 1.76;
+      this.camera.rotation.set(
+        this.hasSave ? this.cameraController.pitch : -0.061,
+        this.hasSave ? this.cameraController.yaw : -0.045 + 0.028 * Math.sin(time * 0.00017),
+        0,
+        'YXZ',
+      );
+      this.skybox.update(0, pos, false, this.chunkManager.renderDistance);
+      if (this.chunkManager.changed) {
+        this.chunkManager.changed = false;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+      this.render();
+      return;
+    }
+    this.handViewModel.group.visible = true;
+    if (!this.busy) this.frameCount++;
+    else {
+      this.fpsTimer = time;
+      this.frameCount = 0;
+    }
+    if (time - this.fpsTimer >= 1000) {
+      this.fps = Math.max(1, Math.round((this.frameCount * 1000) / (time - this.fpsTimer)));
+      this.frameCount = 0;
+      this.fpsTimer = time;
+      if (this.autoQuality && !this.busy) {
+        const next = Math.max(
+          this.software ? 0.5 : 0.65,
+          Math.min(1, this.scale + (this.fps < 38 ? -0.1 : this.fps > 57 ? 0.05 : 0)),
+        );
+        if (next !== this.scale) {
+          this.scale = next;
+          this.renderer.setPixelRatio(next);
+        }
+      }
+      sound.ambience({
+        rain: this.weather.isRaining,
+        water: this.player.physics.inWater || this.nearRiver(),
+        quiet: this.isPaused,
+      });
+    }
+    if (!this.isPaused && this.player.health > 0) furnaceManager.update(elapsed);
+    if (time - (this.uiTime || 0) > 125) {
+      this.uiTime = time;
+      this.broadcastUI();
+    }
+    if (!this.busy) {
       // 1. Mouse look
       const { dx, dy } = this.inputManager.consumeMouseDelta();
       this.cameraController.updateLook(dx, dy);
 
       // 2. Player Movement & Physics
-      this.player.update(dt, this.inputManager.keys, this.cameraController.yaw);
+      const physics = this.player.physics;
+      const wet = physics.inWater;
+      const n = Math.max(1, Math.ceil(dt * 90));
+      for (let i = 0; i < n; i++) {
+        const move = this.movement.active;
+        this.player.update(dt / n, move?.keys || this.inputManager.sampleKeys(), this.cameraController.yaw);
+        move?.after(dt / n);
+      }
+      this.chunkManager.update(physics.position);
+      if (!wet && physics.inWater) {
+        this.particleEngine.spawnWaterSplash(physics.position);
+        sound.playFootstep('water');
+      }
+      if (physics.position.y < -10) this.spawn();
+      this.useDelay = (this.useDelay || 0) - dt;
+      if (
+        (this.inputManager.mouseButtons.right || this.inputManager.pad.use) &&
+        this.useDelay <= 0 &&
+        typeof this.player.getSelectedSlot()?.id === 'number'
+      )
+        this.handleRightClick();
 
       // Footstep cadence
       const speed = Math.sqrt(this.player.physics.velocity.x ** 2 + this.player.physics.velocity.z ** 2);
@@ -683,7 +1106,7 @@ export class Game {
           const groundBlock = this.chunkManager.getBlock(
             Math.floor(this.player.physics.position.x),
             Math.floor(this.player.physics.position.y - 0.2),
-            Math.floor(this.player.physics.position.z)
+            Math.floor(this.player.physics.position.z),
           );
           const gDef = getBlockDef(groundBlock);
           sound.playFootstep(gDef.sound || 'grass');
@@ -697,7 +1120,7 @@ export class Game {
         dt,
         this.player.physics,
         this.player.physics.isSprinting,
-        this.player.physics.inWater
+        this.player.physics.inWater,
       );
 
       // 4. Mining & Block interaction
@@ -713,8 +1136,9 @@ export class Game {
       }
 
       // 6. Mobs update
-      const isNight = (this.skybox.timeOfDay > 0.75 || this.skybox.timeOfDay < 0.2);
+      const isNight = this.skybox.night;
       this.mobManager.update(dt, this.player.physics.position, this.player, isNight);
+      this.arrows.update(dt, this.player);
 
       // 7. Dynamic Lighting & Handheld Torch
       const selected = this.player.getSelectedSlot();
@@ -722,27 +1146,42 @@ export class Game {
       this.lightEngine.update(this.player.physics.position, isHoldingTorch);
 
       // 8. Skybox & Day/Night Cycle
-      this.skybox.update(dt, this.player.physics.position, this.player.physics.headInWater);
+      const prev = this.skybox.timeOfDay;
+      this.skybox.update(
+        dt,
+        physics.position,
+        physics.headInWater,
+        this.chunkManager.renderDistance,
+        this.weather.isRaining || this.weather.isSnowing,
+      );
+      if (prev > this.skybox.timeOfDay) this.day++;
+      this.chunkManager.waterMaterial.color.setHex(this.skybox.night ? 0x1b4b68 : 0x2bbac1);
 
       // 9. Particle Engine AAA: torch smoke, lava embers, rain splash
       // torch smoke tick every 0.35s near player torches
-      this.torchSmokeTimer = (this.torchSmokeTimer||0)+dt;
-      if(this.torchSmokeTimer>0.38){
-        this.torchSmokeTimer=0;
+      this.torchSmokeTimer = (this.torchSmokeTimer || 0) + dt;
+      if (this.torchSmokeTimer > 0.38) {
+        this.torchSmokeTimer = 0;
         // find nearest torch within 8 blocks
-        const px=Math.floor(this.player.physics.position.x), py=Math.floor(this.player.physics.position.y), pz=Math.floor(this.player.physics.position.z);
-        for(let dx=-6;dx<=6;dx++) for(let dy=-2;dy<=3;dy++) for(let dz=-6;dz<=6;dz++){
-          if(this.chunkManager.getBlock(px+dx, py+dy, pz+dz)===BLOCKS.TORCH && Math.random()<0.22){
-            this.particleEngine.spawnTorchSmoke(px+dx, py+dy, pz+dz);
-          }
-          if(this.chunkManager.getBlock(px+dx, py+dy, pz+dz)===BLOCKS.LAVA && Math.random()<0.12){
-            this.particleEngine.spawnLavaEmber(px+dx, py+dy, pz+dz);
-          }
-        }
-        if(this.weather.isRaining && this.player.physics.onGround && !this.player.physics.headInWater){
-          const rx=px + (Math.random()-0.5)*10, rz=pz + (Math.random()-0.5)*10;
-          const gy=this.worldGen.getHeight(rx, rz);
-          if(Math.random()<0.65) this.particleEngine.spawnRainSplash(rx, gy+1, rz, 2);
+        const px = Math.floor(this.player.physics.position.x),
+          py = Math.floor(this.player.physics.position.y),
+          pz = Math.floor(this.player.physics.position.z);
+        for (let dx = -6; dx <= 6; dx++)
+          for (let dy = -2; dy <= 3; dy++)
+            for (let dz = -6; dz <= 6; dz++) {
+              const block = this.chunkManager.getBlock(px + dx, py + dy, pz + dz);
+              if (block === BLOCKS.TORCH && Math.random() < 0.22) {
+                this.particleEngine.spawnTorchSmoke(px + dx, py + dy, pz + dz);
+              }
+              if (block === BLOCKS.LAVA && Math.random() < 0.12) {
+                this.particleEngine.spawnLavaEmber(px + dx, py + dy, pz + dz);
+              }
+            }
+        if (this.weather.isRaining && this.player.physics.onGround && !this.player.physics.headInWater) {
+          const rx = px + (Math.random() - 0.5) * 10,
+            rz = pz + (Math.random() - 0.5) * 10;
+          const gy = this.worldGen.getHeight(rx, rz);
+          if (Math.random() < 0.65) this.particleEngine.spawnRainSplash(rx, gy + 1, rz, 2);
         }
       }
       this.particleEngine.update(dt);
@@ -750,71 +1189,134 @@ export class Game {
       // 10. Hand ViewModel with walking bobbing
       this.handViewModel.update(dt, this.player.physics.onGround && speed > 1.0, speed);
 
-      // 11. Dynamic Chunk Loading / Unloading
-      this.chunkManager.update(this.player.physics.position, 2);
-
-      // 12. Furnace Tick
-      furnaceManager.update(dt);
-
       // 13. Weather
-      this.weather.update(dt, this.player.physics.position, this.biomeGen.getBiomeData(Math.floor(this.player.physics.position.x), Math.floor(this.player.physics.position.z)).type);
+      this.weather.update(
+        dt,
+        this.player.physics.position,
+        this.biomeGen.getBiomeData(
+          Math.floor(this.player.physics.position.x),
+          Math.floor(this.player.physics.position.z),
+        ).type,
+      );
 
       // 14. Lava damage
-      const feetBlock = this.chunkManager.getBlock(Math.floor(this.player.physics.position.x), Math.floor(this.player.physics.position.y+0.3), Math.floor(this.player.physics.position.z));
-      if(feetBlock===BLOCKS.LAVA && this.player.gameMode!=='creative'){
-        this.lavaHurtTimer = (this.lavaHurtTimer||0)+dt;
-        if(this.lavaHurtTimer>0.6){ this.player.takeDamage(2, 'Lava'); this.lavaHurtTimer=0; }
-      } else { this.lavaHurtTimer=0; }
-
-      // 15. Farmland hydration check (moist if water nearby)
-      // (visual only, no tick needed for now)
-
-      // 16. Wheat growth tick
-      if(Math.random()<0.02){
-        // attempt to grow one wheat near player
-        const rx=Math.floor(this.player.physics.position.x + (Math.random()-0.5)*12);
-        const rz=Math.floor(this.player.physics.position.z + (Math.random()-0.5)*12);
-        for(let y=62; y<100; y++){
-          if(this.chunkManager.getBlock(rx,y,rz)===BLOCKS.WHEAT){
-            // chance to stay same; wheat already mature has no stages; skip
-            break;
-          }
+      const feetBlock = this.chunkManager.getBlock(
+        Math.floor(this.player.physics.position.x),
+        Math.floor(this.player.physics.position.y + 0.3),
+        Math.floor(this.player.physics.position.z),
+      );
+      if (feetBlock === BLOCKS.LAVA && this.player.gameMode !== 'creative') {
+        this.lavaHurtTimer = (this.lavaHurtTimer || 0) + dt;
+        if (this.lavaHurtTimer > 0.6) {
+          this.player.takeDamage(2, 'Lava');
+          this.lavaHurtTimer = 0;
         }
+      } else {
+        this.lavaHurtTimer = 0;
+      }
+
+      this.water.update(dt);
+      this.growTimer = (this.growTimer || 0) + dt;
+      if (this.growTimer > 1) {
+        for (const [key, remaining] of this.crops) {
+          const [x, y, z] = key.split(',').map(Number);
+          if (!this.chunkManager.getChunk(Math.floor(x / 16), Math.floor(z / 16))) continue;
+          const left = remaining - this.growTimer * (this.weather.isRaining ? 2 : 1);
+          if (left > 0) this.crops.set(key, left);
+          else
+            this.chunkManager.setBlock(
+              x,
+              y,
+              z,
+              this.chunkManager.getBlock(x, y, z) === BLOCKS.SPROUT ? BLOCKS.YOUNG_WHEAT : BLOCKS.WHEAT,
+            );
+        }
+        this.growTimer = 0;
+      }
+      if (this.player.health <= 0) {
+        this.inputManager.exitPointerLock();
+        this.broadcastUI();
       }
     }
-
-    // Render Three.js Scene
-    this.renderer.render(this.scene, this.camera);
-
-    requestAnimationFrame((t) => this.loop(t));
-  }
-
-  // Save current game state
-  async autoSave() {
-    const saveData = {
-      playerPos: { x: this.player.physics.position.x, y: this.player.physics.position.y, z: this.player.physics.position.z },
-      health: this.player.health,
-      hunger: this.player.hunger,
-      inventory: this.player.inventory,
-      timeOfDay: this.skybox.timeOfDay,
-      gameMode: this.player.gameMode,
-    };
-    await worldStorage.saveWorld('autosave', saveData);
-  }
-
-  // Load saved state
-  async loadSaveData(data) {
-    if (!data) return;
-    if (data.playerPos) {
-      this.player.physics.position.set(data.playerPos.x, data.playerPos.y, data.playerPos.z);
+    if (this.busy && time - (this.lastRender || 0) < 350) return;
+    if (time - (this.shadowTime || 0) > 180) {
+      this.shadowTime = time;
+      this.renderer.shadowMap.needsUpdate = true;
     }
-    if (data.health) this.player.health = data.health;
-    if (data.hunger) this.player.hunger = data.hunger;
-    if (data.inventory) this.player.inventory = data.inventory;
-    if (data.timeOfDay) this.skybox.setTimeOfDay(data.timeOfDay);
-    if (data.gameMode) this.player.gameMode = data.gameMode;
+    this.lastRender = time;
+    this.render();
+  }
 
-    this.handViewModel.updateHeldItem(this.player.getSelectedSlot());
+  render() {
+    this.chunkManager.solidMaterial.updateLights?.(this.skybox, this.lightEngine);
+    const map = this.renderer.shadowMap;
+    const shadows = map.enabled && (map.autoUpdate || map.needsUpdate);
+    const planes = this.chunkManager.prepare(this.camera, shadows);
+    this.mobManager.herd.update(
+      this.mobManager.mobs,
+      shadows ? null : planes,
+      map.enabled ? null : this.chunkManager,
+    );
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  nearbyReady() {
+    const { x, z } = this.player.physics.position;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        const c = this.chunkManager.getChunk(Math.floor(x / 16) + dx, Math.floor(z / 16) + dz);
+        if (!c?.solidMesh) return false;
+      }
+    return true;
+  }
+
+  nearRiver() {
+    const p = this.player.physics.position;
+    for (const [x, z] of [
+      [0, -4],
+      [4, 0],
+      [0, 4],
+      [-4, 0],
+    ])
+      if (
+        Math.abs(p.y - 63) < 5 &&
+        this.chunkManager.getBlock(Math.floor(p.x) + x, 62, Math.floor(p.z) + z) === BLOCKS.WATER
+      )
+        return true;
+    return false;
+  }
+
+  async autoSave() {
+    const ok = await save(this);
+    if (this.started) this.saveError = !ok;
+    return ok;
+  }
+  snapshot() {
+    return snapshot(this);
+  }
+  loadSaveData(data) {
+    restore(this, data);
+  }
+
+  setting(key, value) {
+    if (key === 'mode') {
+      this.player.gameMode = value;
+      this.player.physics.isFlying = false;
+    }
+    if (key === 'distance') {
+      this.chunkManager.renderDistance = value;
+    }
+    if (key === 'fov') this.cameraController.baseFov = value;
+    if (key === 'sensitivity') this.cameraController.sensitivity = value / 10000;
+    if (key === 'bob') this.cameraController.enableBobbing = value;
+    if (key === 'auto') {
+      this.autoQuality = value;
+      if (!value) this.renderer.setPixelRatio((this.scale = 1));
+    }
+    if (key === 'shadows') {
+      this.renderer.shadowMap.enabled = value;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.broadcastUI();
   }
 
@@ -825,7 +1327,23 @@ export class Game {
   }
 
   dispose() {
+    this.movement.active?.cancel();
     this.isRunning = false;
+    this.events.abort();
+    clearInterval(this.interval);
+    this.cancelBuild();
+    cancelAnimationFrame(this.frame);
+    this.inputManager.dispose();
+    this.chunkManager.dispose();
+    this.mobManager.clear();
+    this.mobManager.herd.dispose();
+    this.handViewModel.dispose();
+    this.arrows.dispose();
+    this.modelContext?.dispose?.();
+    this.scene.traverse((obj) => {
+      obj.geometry?.dispose();
+      obj.material?.dispose?.();
+    });
     this.renderer.dispose();
     this.container.innerHTML = '';
   }

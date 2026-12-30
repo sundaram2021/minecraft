@@ -19,7 +19,7 @@ export class Spider extends Mob {
     }
     // 8 legs
     const legGeo=new THREE.BoxGeometry(0.08,0.08,0.45);
-    const offsets=[[-0.45,0.15,-0.4],[-0.5,0.15,0.0],[-0.45,0.15,0.4],[0.45,0.15,-0.4],[0.5,0.15,0.0],[0.45,0.15,0.4]];
+
     // we map first 4 to our rig for animation
     this.legs=[];
     for(let i=0;i<8;i++){
@@ -35,8 +35,8 @@ export class Spider extends Mob {
   restoreOriginalColors(){ this.bodyMat.color.setHex(0x2b1a0e); this.eyeMat.color.setHex(0xff2222); }
   update(dt, playerPos, playerEntity){
     const dist= this.position.distanceTo(playerPos);
-    const isNight=true;
-    if(dist<12) { this.state='chase'; this.yaw=Math.atan2(playerPos.x - this.position.x, playerPos.z - this.position.z); }
+
+    if(dist<12) { this.state='chase'; this.yaw=Math.atan2(this.position.x-playerPos.x,this.position.z-playerPos.z); }
     else { this.stateTimer-=dt; if(this.stateTimer<=0){ this.stateTimer=2+Math.random()*3; this.state=Math.random()<0.6?'wander':'idle'; if(this.state==='wander') this.yaw=Math.random()*Math.PI*2; } }
     let speed=0;
     if(this.state==='chase'){ speed=3.0; this.velocity.x=-Math.sin(this.yaw)*speed; this.velocity.z=-Math.cos(this.yaw)*speed; if(dist<1.2 && this.attackTimer<=0){ if(playerEntity) playerEntity.takeDamage(this.attackDamage,'Spider'); this.attackTimer=0.9; this.velocity.y=2; } }

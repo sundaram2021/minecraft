@@ -196,6 +196,7 @@ export class BiomeGenerator {
   }
 
   getBiome(x, z) {
+    if(Math.hypot(x,z)<70) return z < -47 ? BIOMES.MOUNTAINS : BIOMES.FOREST;
     const scale = 0.0025;
     const continentalness = this.noise.noise2D(x * scale, z * scale);
     const temp = this.noise.noise2D((x + 7000) * scale * 0.8, (z + 7000) * scale * 0.8);
@@ -231,6 +232,7 @@ export class BiomeGenerator {
   }
 
   getBiomeData(x, z) {
+    if(Math.hypot(x,z)<70) return { ...BIOME_DATA[BIOMES.FOREST], type: BIOMES.FOREST, name: 'Beacon Valley' };
     const biome = this.getBiome(x, z);
     return { type: biome, ...BIOME_DATA[biome] };
   }
