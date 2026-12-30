@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="690" height="266" viewBox="0 0 690 266" role="img" aria-labelledby="name">
+  <title id="name">Wildlight · Beacon Valley</title>
+  <!-- Crest and lettering from the in-game title screen. -->
+  <g transform="translate(107 0) scale(3.75)">
+    <path fill="#221928" d="M29 19h10v-3h7v-3h7V9h5V6h3V1h5v5h3v3h5v4h7v3h8v3h10v3H70v3H57v-3H29Z"/>
+    <g fill="#f9b954">
+      <path d="M2 20h33v-2h10v-2h6v-2h4v-2h3v4h-3v2h-5v2H39v1H2ZM125 20H92v-2H82v-2h-6v-2h-4v-2h-3v4h3v2h5v2h11v1h37Z"/>
+    </g>
+    <path fill="#247577" d="M62 3h3v5h3v3h3v3h2v4h-4v3h-3v3h-5v-3h-3v-3h-4v-4h2v-3h3V8h3Z"/>
+    <path fill="#77ffe1" d="M63 4h1v6h3v3h3v2h-3v3h-2v3h-3v-3h-2v-3h-3v-2h3v-3h3Z"/>
+    <path fill="#ffffdd" d="M63 9h1v3h2v2h-2v3h-1v-3h-2v-2h2Z"/>
+  </g>
+  <g transform="translate(25 102) scale(10)">
+    <defs>
+      <linearGradient id="face" x2="0" y2="1">
+        <stop stop-color="#fffdef"/>
+        <stop offset=".48" stop-color="#ffefb7"/>
+        <stop offset=".49" stop-color="#ffdf89"/>
+        <stop offset="1" stop-color="#ffb843"/>
+      </linearGradient>
+      <pattern id="grain" width="6" height="5" patternUnits="userSpaceOnUse">
+        <path fill="#fffbce" opacity=".52" d="M0 4h2v.42H0zM4 2h1v.45H4Z"/>
+        <path fill="#a44d26" opacity=".2" d="M2 3h1v.44H2zM4 0h2v.3H4Z"/>
+      </pattern>
+      <g id="title" fill-rule="evenodd">
+        <path transform="translate(0,0)" d="M0 0h2v6h1V3h2v3h1V0h2v8H7v1H5V7H3v2H1V8H0Z"/>
+        <path transform="translate(9,0)" d="M0 0h4v2H3v5h1v2H0V7h1V2H0Z"/>
+        <path transform="translate(14,0)" d="M0 0h2v7h4v2H0Z"/>
+        <path transform="translate(21,0)" d="M0 0h5v1h1v1h1v5H6v1H5v1H0ZM2 2v5h2V6h1V3H4V2Z"/>
+        <path transform="translate(29,0)" d="M0 0h2v7h4v2H0Z"/>
+        <path transform="translate(36,0)" d="M0 0h4v2H3v5h1v2H0V7h1V2H0Z"/>
+        <path transform="translate(41,0)" d="M1 0h5v1h1v2H5V2H2v5h3V6H4V4h3v4H6v1H1V8H0V1h1Z"/>
+        <path transform="translate(49,0)" d="M0 0h2v3.5h3V0h2v9H5V5.5H2V9H0Z"/>
+        <path transform="translate(57,0)" d="M0 0h7v2H4.5v7h-2V2H0Z"/>
+      </g>
+    </defs>
+    <use xlink:href="#title" y="1.65" fill="#202637" stroke="#1c2330" stroke-width="1.25"/>
+    <use xlink:href="#title" y="0.9" fill="#202637" stroke="#1c2330" stroke-width="1.25"/>
+    <use xlink:href="#title" y="0" fill="#202637" stroke="#1c2330" stroke-width="1.25"/>
+    <use xlink:href="#title" y="1.4" fill="#8c4935"/>
+    <use xlink:href="#title" y="1" fill="#8c4935"/>
+    <use xlink:href="#title" y="0.6" fill="#8c4935"/>
+    <use xlink:href="#title" y=".27" fill="#cf7430"/>
+    <use xlink:href="#title" fill="url(#face)"/>
+    <use xlink:href="#title" fill="url(#grain)"/>
+    <path fill="#fffce8" d="M-1 -1h1v1h-1zM46 -2h1v1h-1zM65 5h1v1h-1z"/>
+  </g>
+  <defs>
+    <g id="valley" fill-rule="evenodd">
+      <path transform="translate(0)" d="M0 0H4V1H5V3H4V4H5V6H4V7H0ZM1.5 1.25V2.8H3.5V1.25ZM1.5 4.1V5.75H3.5V4.1Z"/>
+      <path transform="translate(7)" d="M0 0H5V1.3H1.5V2.8H4V4.1H1.5V5.7H5V7H0Z"/>
+      <path transform="translate(14)" d="M0 7V1H1V0H4V1H5V7H3.5V5H1.5V7ZM1.5 1.4V3.6H3.5V1.4Z"/>
+      <path transform="translate(21)" d="M0 1H1V0H5V1.4H1.5V5.6H5V7H1V6H0Z"/>
+      <path transform="translate(28)" d="M0 1H1V0H4V1H5V6H4V7H1V6H0ZM1.5 1.4V5.6H3.5V1.4Z"/>
+      <path transform="translate(35)" d="M0 0H1.5V1.5H2.5V3H3.5V0H5V7H3.5V5.5H2.5V4H1.5V7H0Z"/>
+      <path transform="translate(46)" d="M0 0H1.5V4.5H3.5V0H5V5H4V6H3V7H2V6H1V5H0Z"/>
+      <path transform="translate(53)" d="M0 7V1H1V0H4V1H5V7H3.5V5H1.5V7ZM1.5 1.4V3.6H3.5V1.4Z"/>
+      <path transform="translate(60)" d="M0 0H1.5V5.6H5V7H0Z"/>
+      <path transform="translate(67)" d="M0 0H1.5V5.6H5V7H0Z"/>
+      <path transform="translate(74)" d="M0 0H5V1.3H1.5V2.8H4V4.1H1.5V5.7H5V7H0Z"/>
+      <path transform="translate(81)" d="M0 0H1.5V2.5H3.5V0H5V3H4V4H3.25V7H1.75V4H1V3H0Z"/>
+    </g>
+  </defs>
+  <g transform="translate(173 230) scale(4)">
+    <use xlink:href="#valley" y=".25" stroke="#371c22" stroke-width="1.4"/>
+    <use xlink:href="#valley" fill="#fff0be"/>
+    <path fill="#7efbe4" stroke="#153441" stroke-width=".85" d="M-8 3.5l2.5-2.5L-3 3.5-5.5 6Zm97 0 2.5-2.5L94 3.5 91.5 6Z"/>
+  </g>
+</svg>

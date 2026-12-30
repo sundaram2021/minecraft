@@ -1,134 +1,162 @@
-# Wildlight · Beacon Valley
+<p align="center">
+  <a href="https://minecraft-sooty-phi.vercel.app/">
+    <img src="docs/wildlight.svg" width="390" alt="Wildlight · Beacon Valley">
+  </a>
+</p>
 
-A first-person voxel survival and building game for desktop browsers. Cross the river, explore the caverns, gather copper and light the tower. You can share control of the same world with a WebMCP client.
+<p align="center">
+  <strong>Cross the river, mine copper and light the signal tower.</strong><br>
+  A first-person voxel game you can play in your browser or control through WebMCP.
+</p>
 
-This is the next version of my [WebMCP hackathon](https://webmcp.devpost.com) project. The title camera looks into the game world. Terrain, creatures, held tools and projectiles use Three.js geometry. Code generates the block textures, item icons and environmental sounds locally.
+<p align="center">
+  <a href="https://minecraft-sooty-phi.vercel.app/"><strong>▶ Play Wildlight</strong></a>
+  · <a href="#controls">Controls</a>
+  · <a href="#webmcp">WebMCP</a>
+  · <a href="#run-locally">Setup</a>
+</p>
+
+<p align="center">
+  <a href="https://minecraft-sooty-phi.vercel.app/">
+    <img src="docs/beacon-valley.gif" width="720" alt="A wooden bridge takes shape across the river, then the player walks between its lamps and looks up at the tower.">
+  </a><br>
+  <sub>Recorded in Creative mode · 199 blocks in one WebMCP batch · <a href="#build-the-bridge">Build this bridge</a></sub>
+</p>
+
+## Into the valley
+
+[Open the game](https://minecraft-sooty-phi.vercel.app/) in a desktop browser with WebGL 2. Use the left and right arrow keys to choose a mode, then press **Enter**. Click the world to capture the mouse, or drag to look around.
+
+| Survival | Creative |
+| --- | --- |
+| Start at camp with tools, a bow and supplies. Explore caves, grow food and find shelter before nightfall. Respawning brings you back to camp with your pack. | Fly above the valley, search the block catalog and build with unlimited supplies. Try redirecting the river or building a path to the tower. |
+
+Press **B** for six free blueprints in either mode. They replace terrain. Press **R** to undo a build, up to 20 commands in the current session.
+
+<details>
+<summary><strong>Survival guide · How to light the tower</strong></summary>
+
+1. Turn left at camp. Hold the left mouse button on an oak trunk and walk over the drops. Collect at least three logs.
+2. Open your pack with **E**. Craft planks, a table and sticks. Move the table to your hotbar, select it and right-click the ground to place it.
+3. Mine stone with your pickaxe. Take **8 cobblestone** to the table, right-click it and craft a furnace.
+4. Mine copper and coal, then collect sand by the river. Place the furnace and right-click it. Add fuel and smelt **2 copper ingots** and **2 glass**. Save one coal for the lamp.
+5. At the table, craft a **signal lamp** from the ingots, glass, one coal and one torch. Place it inside the flagged tower near **(20, 74, −38)**. Use **F3** to check your coordinates.
+
+The valley stays open after you light the beacon.
+
+</details>
+
+## Controls
+
+| Action | Mouse and keyboard | Standard gamepad |
+| --- | --- | --- |
+| Move / look | WASD / mouse | Left / right stick |
+| Sprint | Hold V or double-tap W | Press and hold the left stick |
+| Jump, swim up or ascend | Space | A |
+| Sneak or descend | Shift | B |
+| Mine or attack | Hold left click | RT |
+| Place, use, eat or shoot | Right click | LT |
+| Change hotbar slot | 1–9 or scroll | LB / RB or D-pad left / right |
+| Open pack / quick build | E / B | X / Y |
+| Toggle Creative flight | F or double-tap Space | Click right stick |
+| Pause or resume | Esc | Start |
+
+**More shortcuts** &nbsp; Middle-click to pick a block, **Q** to drop one item, **R** to undo a build and **F3** to see coordinates, FPS and renderer details.
+
+**Gamepad** &nbsp; Focus the tab and press a button to connect. The table uses Xbox labels. Navigate menus with the D-pad, select with **A** and go back with **B**. Text and file dialogs still use the keyboard or mouse.
+
+### Saving your world
+
+Wildlight keeps one local save per browser and site. It saves every 30 seconds during play and when you hide the tab. Use **Esc → Save world** to save immediately.
+
+Choose **Esc → Settings → Export** to back up your world as JSON or move it to another browser. Import replaces the current world. The game regenerates the terrain from a fixed seed and restores your edits, inventory and progress. Creatures repopulate and undo history resets between sessions.
+
+## WebMCP
+
+The game exposes **30 tools** that share your world, player and inventory. A client can inspect your surroundings, walk, craft at a nearby table or build alongside you. Hotbar slots start at `0`.
+
+Wait for **WebMCP ready** on the title screen. Open the browser console in the game tab to list the tools and read the current objective, weather and nearby creatures.
+
+```js
+const tools = await window.webmcp.getTools()
+console.table(tools.map(({ name, description }) => ({ name, description })))
+console.log(await window.webmcp.callTool('get_journey', {}))
+```
+
+### Build the bridge
+
+The bridge in the GIF has a walkway three blocks wide, spruce supports and ten signal lamps. The script positions you above the river, then sends all 199 blocks in one animated batch.
+
+> [!IMPORTANT]
+> Use a fresh world or export your save first. This example switches to Creative, changes your position and time of day, and replaces blocks near camp. Only connect trusted clients. Tools such as `set_blocks_batch`, `clear_area` and `give_item` also work in Survival.
+
+<details>
+<summary><strong>Show the bridge script</strong></summary>
+
+Run this in the same console once the game is ready.
+
+```js
+{
+  const { callTool } = window.webmcp
+  await callTool('session_control', { action: 'start', mode: 'creative' })
+  await callTool('set_flying', { flying: true })
+  await callTool('teleport', { x: -5.5, y: 68.4, z: -7 })
+  await callTool('look_at', { yaw: -43, pitch: -10 })
+  await callTool('select_hotbar_slot', { slotIndex: 8 })
+  await callTool('set_time_of_day', { time: '0.082' })
+
+  const blocks = []
+  for (let z = -10; z >= -26; z--) {
+    for (let x = 1; x <= 5; x++) {
+      const put = (y, block) => blocks.push({ x, y, z, block })
+      const edge = x === 1 || x === 5
+      const post = edge && (z + 10) % 4 === 0
+
+      if (post) {
+        for (let y = 58; y <= 63; y++) put(y, 'spruce_log')
+      }
+      put(64, edge ? 'spruce_planks' : 'oak_planks')
+      if (edge) put(65, post ? 'spruce_log' : 'oak_fence')
+      if (post) {
+        put(66, 'oak_fence')
+        put(67, 'signal_lamp')
+      }
+    }
+  }
+  console.log(await callTool('set_blocks_batch', { blocks, animated: true, delayMs: 20 }))
+}
+```
+
+To remove the bridge, press **R** in the game before your next build or call `await window.webmcp.callTool('undo_last_build', {})`. Undo restores blocks only.
+
+</details>
+
+For integrations, listen for `webmcp:ready`. Browsers that support `ModelContext` receive the tools directly. The [local bridge](src/game/webmcp/WebMCPPolyfill.js) also exposes `window.webmcp` and `window.minecraftWebMCP` and supports same-origin JSON-RPC `tools/list` and `tools/call`.
 
 ## Run locally
 
-Use Node 22.12+ or 24, pnpm and a WebGL 2 browser with a mouse and keyboard. Hardware acceleration is recommended.
+Use Node.js 22.12+ or 24, pnpm and a desktop browser with hardware acceleration enabled.
 
 ```sh
+git clone https://github.com/sundaram2021/minecraft.git
+cd minecraft
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the URL printed by Vite. Choose **Survival** or **Creative**, then press **Play World** or Enter. The arrow keys switch modes. Click the game to capture the mouse. If capture is unavailable, drag with the left button to aim.
+Open the local URL printed by Vite. The single-player game runs in the browser without a backend or API key.
 
-## Light the tower
+### Inside the game
 
-On a fresh Survival save, slots **1–6** hold an axe, pickaxe, sword, shovel, hoe and bow. Slots **7–9** hold torches, apples and seeds. The bow uses the 12 arrows in your pack. Older Survival saves get missing tool types in available slots on the first upgrade. Existing items stay in place.
-
-1. Turn left at camp. Hold the left button on an oak trunk, then walk up to collect the logs. Gather at least three.
-2. Press **E**, craft planks, a crafting table and sticks. Pick a stack and click a hotbar slot to move it. Right-click the destination to move one.
-3. Equip the table, right-click the ground to place it, then right-click the table. Use your starter pickaxe to mine stone for eight cobblestone and craft a furnace.
-4. Dig for coal and copper, and collect sand at the river. Right-click the furnace. Click fuel and materials in your pack, then collect the output. Smelt two copper ingots and two pieces of glass.
-5. At a table, combine those with one coal and a torch to make a signal lamp. Place it inside the flagged tower near **20, 74, −38**.
-
-You can keep exploring after lighting the beacon. Water spreads down and across solid ground, and drains when cut off from its source. Swim to the surface for air. Crops grow faster in rain. At night, use light, shelter and cover against hostile creatures. Respawning returns you to camp with your pack.
-
-## Controls
-
-| Action | Input |
+| Area | Where to start |
 | --- | --- |
-| Walk, sprint, sneak | WASD, hold V or double-tap W, hold Shift |
-| Look, jump or swim up | Mouse, Space |
-| Mine or attack | Hold left click |
-| Place, interact, eat, shear, shoot | Right click with the relevant item |
-| Select, pick a block, drop one | 1–9 or wheel, middle click, Q |
-| Open pack and recipes | E |
-| Quick build, undo a build | B, R |
-| Toggle flight in Creative | F or double Space, then Space or Shift for altitude |
-| Pause, settings, save | Esc |
-| Performance and coordinates | F3 |
+| World | [Valley](src/game/world/Valley.js) and [water flow](src/game/world/WaterFlow.js) shape the landscape. [ChunkManager](src/game/world/ChunkManager.js) coordinates terrain generation and mesh updates in workers. |
+| Rendering | [VoxelMesher](src/game/world/VoxelMesher.js) builds the geometry. [TextureAtlas](src/game/world/TextureAtlas.js) generates block textures locally. Three.js renders the world behind both the title screen and gameplay. |
+| Player | [Game](src/game/core/Game.js) runs the simulation. [GamepadInput](src/game/core/GamepadInput.js) routes controller actions through the same handlers as the mouse and keyboard. |
+| WebMCP | [Play tools](src/game/webmcp/PlayTools.js) handle the session, inventory and crafting. [World tools](src/game/webmcp/MinecraftWebMCPTools.js) handle movement, inspection and building. |
 
-### Standard gamepad
+Run `pnpm lint`, `pnpm test` and `pnpm build` for the local checks. The [browser testing guide](docs/testing.md) covers real gameplay, WebMCP, controller response, chunk traversal and heavy builds.
 
-Press a button with the game tab focused. Use **Start** to play or pause. The left stick moves, the right stick aims, and a gentle tilt lets you walk slowly. Click the left stick to sprint or the right stick to toggle flight in Creative.
+---
 
-| Action | Xbox-style button |
-| --- | --- |
-| Jump or swim up, sneak or descend | A, B |
-| Mine or attack, place or use | RT, LT |
-| Previous or next hotbar slot | LB, RB or D-pad left and right |
-| Pack, quick build | X, Y |
-| Navigate menus, select, go back | D-pad, A, B |
-
-The browser must expose a standard mapping. Text entry and file dialogs still use the keyboard or mouse.
-
-Creative mode includes a searchable catalog and unlimited placement. Quick build provides six free blueprints in either mode. They replace terrain, so check the site first. The undo history covers the last 20 building commands in the current session.
-
-## Saves
-
-One local autosave per browser origin runs every 30 seconds during play and when the page is hidden. Use **Esc → Save world** before closing the tab. **Esc → Settings → Export** saves a JSON backup. Import replaces the current session, so export first if you want both.
-
-The fixed seed regenerates terrain. The save stores edits, position, inventory, vitals, day, weather, objectives, crops, water updates, drops, chests and furnaces. Creatures repopulate during play. Active projectiles and undo history are temporary. There is no multiplayer server or cloud sync.
-
-## WebMCP
-
-When available, browser ModelContext receives the tools. The local bridge is also available through `window.webmcp` and `window.minecraftWebMCP`. Wait for the `webmcp:ready` event or the ready badge. The bridge accepts same-origin JSON-RPC `tools/list` and `tools/call` messages.
-
-Try this in the game tab's console after loading.
-
-```js
-const { getTools, callTool } = window.webmcp
-console.table((await getTools()).map(({name, description}) => ({name, description})))
-await callTool('session_control', { action: 'start' })
-await callTool('get_journey')
-await callTool('look_at', { targetPos: { x: -4.5, y: 68.5, z: -1.5 } })
-await callTool('get_target_block')
-await callTool('move_player', { direction: 'forward', distance: 2 })
-await callTool('list_recipes', { filter: 'planks' })
-```
-
-The 30 tools cover session control, movement, inventory, crafting, stations, combat, weather, inspection and construction. Slot indices start at zero. Walking uses the player's collision checks. Crafting consumes ingredients and larger recipes require a nearby table. Use `station_action` to transfer items. Check `success` and `message` on failed calls.
-
-World-editing tools such as `teleport`, `give_item`, `place_block`, `set_blocks_batch` and `clear_area` have editor privileges even in Survival. Only use clients you trust. Export a backup before large edits.
-
-## Performance and verification
-
-Terrain generation and meshing run in separate workers. Edits can rebuild a nearby mesh while the next chunk loads. Only the four neighboring border strips travel with a chunk. The camera rejects hidden faces in four-block cells and the sun keeps the full mesh for shadow updates. Opaque ground renders before cutout leaves, and compatible animal rigs share one draw call. The hotbar caches recently held models. The tool mesher preserves every visible pixel, merges same-color faces and skips hidden faces inside an item. Animal skins share a texture atlas.
-
-Direct edits get priority. The mesh worker accepts up to four pending chunks for a large build and skips redundant work on empty borders. A new edit can invalidate an older worker result, so the renderer avoids uploading stale geometry while keeping continuous construction visible.
-
-The game starts at full canvas resolution with a view distance of five chunks. Hardware renderers use sun shadows by default. Software WebGL uses vertex lighting. Auto resolution is optional and does not change the view distance. Press **F3** during play to see the measured rate, renderer, draw calls and resolution.
-
-```sh
-pnpm lint
-pnpm test
-pnpm build
-pnpm exec playwright install chromium
-pnpm preview
-```
-
-With the preview running on port 4173, use another terminal.
-
-```sh
-pnpm test:browser
-pnpm test:stress
-pnpm test:traverse
-pnpm test:heavy
-pnpm test:controls
-```
-
-Run `pnpm test:native` to repeat the tool suite through Chromium’s native ModelContext with experimental web features enabled. This check fails if the browser lacks native support.
-
-Override `URL` or `CHROMIUM_PATH` for a different server or Chromium executable. Each suite starts with fresh storage. The browser checks include an unaided harvest and crafting run and a separate fixture-based test of the 30 tools and saved world. The stress run edits and undoes 12 batches of 4,096 blocks, builds and undoes six structures, turns the camera in rain with creatures, then travels between distant areas. It reports frame times, draw calls, triangle counts and chunk recovery. Frame rate depends on the renderer, resolution and device.
-
-The traversal test fixes the drawing buffer at 1280 × 720 and distance at five chunks. After the initial load, it holds W across two 34-block stretches in flight. On the second stretch it places eight-block bridge rows through WebMCP as it flies. The output includes FPS, p95 frame interval, draw calls, submitted triangles and edit times. A smooth 60 FPS requires a frame about every 16.7 ms. Run `HEADED=1 pnpm test:traverse` with GPU-accelerated Chromium on the target device for a hardware measurement. Check the reported renderer before interpreting results.
-
-### Load and input checks
-
-- **Heavy load** starts with 28 creatures and rain. Each of 64 rounds places 4,096 blocks across four chunks, waits for rebuilt meshes and a render, checks every voxel, then repeats the checks after undo. The report includes frame intervals, edit time, time to rebuilt terrain, peak geometry count and retained edits. Set `ROUNDS` to extend it.
-- **Controls** uses browser keyboard, wheel, mouse buttons and drag aiming while WebMCP repeatedly edits 512 blocks nearby. It times trusted input events through the first matching draw and waits for a WebGL fence. These measurements include browser queueing and fence polling. They exclude physical device and display latency. The survival test separately requires pointer capture.
-- **Gamepad** runs in the controls suite. Simulated standard controller snapshots drive the production browser input loop, menus, physics, tools and camera. The test checks the first frame, button holds, analog drift, trigger actions and disconnects. It cannot measure a physical controller.
-
-Use the optional thresholds below to make a performance miss fail a run. Check that the output reports hardware rendering before interpreting these as GPU measurements. A 60 Hz display can report slightly more than 16.7 ms even with vertical sync.
-
-```sh
-HEADED=1 MIN_FPS=60 MAX_P95_MS=17 pnpm test:traverse
-HEADED=1 MIN_FPS=60 MAX_P95_MS=17 pnpm test:heavy
-HEADED=1 INPUT_ROUNDS=10 MAX_INPUT_P95_MS=50 pnpm test:controls
-```
-
-[MIT license](LICENSE)
+Built for the [WebMCP hackathon](https://webmcp.devpost.com) · [MIT license](LICENSE)
